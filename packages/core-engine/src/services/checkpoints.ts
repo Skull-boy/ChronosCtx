@@ -22,6 +22,7 @@ export interface CreateStateCheckpointInput {
   branch: string;
   message?: string;
   kind?: CheckpointKind;
+  isGreenBuild?: boolean;
   authorSurface?: string | null;
 }
 
@@ -65,6 +66,7 @@ export class CheckpointService {
         nodeCount: captured.snapshot.nodeCount,
         message: input.message ?? "",
         kind: input.kind ?? "manual",
+        isGreenBuild: input.isGreenBuild === true,
         authorSurface: input.authorSurface ?? null,
         agentId: null,
         sessionId: null,

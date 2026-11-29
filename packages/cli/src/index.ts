@@ -6,6 +6,7 @@ import {
   acquireDaemonLock,
   allocatePort,
   BootService,
+  buildOpenApiDocument,
   CapsuleService,
   CONSTRAINT_EVIDENCE_KINDS,
   CONSTRAINT_SEVERITIES,
@@ -547,6 +548,35 @@ program
       }
     } finally {
       engine.close();
+    }
+  });
+
+const api = program.command("api").description("inspect the generated HTTP contract");
+
+api
+  .command("openapi")
+  .description("write the OpenAPI 3.1 document generated from the daemon schemas")
+  .requiredOption("--out <file>", "output file, or - for stdout")
+  .option("--json", "machine-readable summary", false)
+  .action((options: { out: string; json: boolean }) => {
+    const document = buildOpenApiDocument({ version: manifest.version });
+    const text = `${JSON.stringify(document, null, 2)}\n`;
+    if (options.out === "-") {
+      process.stdout.write(text);
+      return;
+    }
+
+    writeFileSync(options.out, text);
+    const paths = Object.keys(document.paths).length;
+    const tools = Object.keys(document.paths).filter((path) =>
+      path.startsWith("/v1/tools/"),
+    ).length;
+    if (options.json) {
+      process.stdout.write(
+        `${JSON.stringify({ ok: true, out: options.out, paths, tools }, null, 2)}\n`,
+      );
+    } else {
+      process.stdout.write(`wrote ${options.out} (${paths} paths, ${tools} tools)\n`);
     }
   });
 

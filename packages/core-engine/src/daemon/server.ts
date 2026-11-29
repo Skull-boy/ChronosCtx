@@ -1,20 +1,18 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { BUDGETS, ChronosError, httpStatusFor, toToolErrorBody } from "@chronos-ctx/shared-types";
-import { z } from "zod";
-import { CapsuleService } from "../capsule/export.js";
+import { ChronosError, httpStatusFor, toToolErrorBody } from "@chronos-ctx/shared-types";
 import type { Engine } from "../engine.js";
-import { BootService } from "../paging/boot.js";
-import { PageInService } from "../paging/page-in.js";
 import { type GuardPolicy, guardRequest } from "./guard.js";
+import { buildOpenApiDocument } from "./openapi.js";
 import type { TokenGrant, TokenScope, TokenStore } from "./tokens.js";
+import { dispatchTool, TOOL_SCOPES, type ToolContext, type ToolName } from "./tools.js";
 
 /**
  * The loopback HTTP surface (roadmap §3.4, gates 1.13 and 1.14).
  *
  * `node:http` is deliberate: Fastify was retired in ADR-0025 because it adds a
- * dependency tree and a lifecycle script surface for a local server with six
- * routes. Routing is a switch, bodies are zod-validated, and every response is
- * JSON with no-store caching.
+ * dependency tree and a lifecycle script surface for a local server with a
+ * fixed route table. Routing is a switch, bodies are zod-validated through the
+ * shared dispatcher, and every response is JSON with no-store caching.
  *
  * Order of checks on every request:
  *   1. `Host` (DNS rebinding) and `Origin` (CORS allowlist) — before routing.
@@ -24,36 +22,6 @@ import type { TokenGrant, TokenScope, TokenStore } from "./tokens.js";
  */
 
 export const MAX_BODY_BYTES = 1024 * 1024;
-
-const bootSchema = z
-  .object({
-    project_id: z.string().min(1).max(128),
-    branch: z.string().min(1).max(128).optional(),
-    max_tokens: z.number().int().min(50).max(BUDGETS.boot.hard).optional(),
-    include_summaries: z.boolean().optional(),
-  })
-  .strict();
-
-const pageInSchema = z
-  .object({
-    project_id: z.string().min(1).max(128),
-    branch: z.string().min(1).max(128).optional(),
-    paths: z.array(z.string().min(1).max(512)).min(1).max(12),
-    max_tokens: z.number().int().min(50).max(BUDGETS.page_in.hard).optional(),
-    include_negative_constraints: z.boolean().optional(),
-    format: z.enum(["markdown", "json"]).optional(),
-  })
-  .strict();
-
-const capsuleSchema = z
-  .object({
-    project_id: z.string().min(1).max(128),
-    branch: z.string().min(1).max(128).optional(),
-    checkpoint_id: z.string().min(1).max(128).optional(),
-    max_tokens: z.number().int().min(150).max(BUDGETS.capsule.hard).optional(),
-    objective: z.string().max(2000).nullable().optional(),
-  })
-  .strict();
 
 export interface DaemonLogEvent {
   event: string;
@@ -209,6 +177,19 @@ export class DaemonServer {
     return { ...this.guard, port: this.actualPort };
   }
 
+  /**
+   * Until tokens carry a surface binding (a Phase 1 security follow-up), every
+   * authenticated HTTP call is an extension at T2. The body cannot change this.
+   */
+  private toolContext(): ToolContext {
+    return {
+      engine: this.engine,
+      surface: "extension",
+      tier: "T2",
+      daemon: { version: this.version, pid: this.pid },
+    };
+  }
+
   private armIdleTimer(): void {
     if (this.idleTimeoutMs <= 0 || !this.started) return;
     if (this.idleTimer !== null) clearTimeout(this.idleTimer);
@@ -278,6 +259,14 @@ export class DaemonServer {
         return;
       }
 
+      // Any authenticated client may read the contract; generation is
+      // deterministic, so the document is stable across daemon restarts.
+      if (method === "GET" && url.pathname === "/v1/openapi.json") {
+        await this.authorize(request, "read");
+        this.send(response, 200, buildOpenApiDocument({ version: this.version }), cors);
+        return;
+      }
+
       if (method === "GET" && url.pathname === "/v1/projects") {
         await this.authorize(request, "read");
         const projects = await this.engine.projects.list();
@@ -302,53 +291,29 @@ export class DaemonServer {
         return;
       }
 
-      if (method === "POST" && url.pathname === "/v1/tools/context_boot") {
-        await this.authorize(request, "read");
-        const body = parseBody(bootSchema, await this.readJson(request));
-        const boot = new BootService({ db: this.engine.db });
-        const result = await boot.boot({
-          projectId: body.project_id,
-          ...(body.branch === undefined ? {} : { branch: body.branch }),
-          ...(body.max_tokens === undefined ? {} : { maxTokens: body.max_tokens }),
-          includeSummaries: body.include_summaries ?? false,
-          surface: "extension",
-          tier: "T2",
-          daemon: { version: this.version, pid: this.pid },
-        });
-        this.send(response, 200, { ok: true, ...result }, cors);
-        return;
-      }
+      if (method === "POST" && url.pathname.startsWith("/v1/tools/")) {
+        const name = url.pathname.slice("/v1/tools/".length);
+        const scope = Object.hasOwn(TOOL_SCOPES, name) ? TOOL_SCOPES[name as ToolName] : undefined;
+        if (scope === undefined) {
+          this.send(
+            response,
+            404,
+            {
+              ok: false,
+              error: toToolErrorBody(
+                new ChronosError("INVALID_REQUEST", `no tool route for ${name}`, {
+                  details: { tool: name, available: Object.keys(TOOL_SCOPES) },
+                }),
+              ),
+            },
+            cors,
+          );
+          return;
+        }
 
-      if (method === "POST" && url.pathname === "/v1/tools/context_page_in") {
-        await this.authorize(request, "read");
-        const body = parseBody(pageInSchema, await this.readJson(request));
-        const pager = new PageInService({ db: this.engine.db });
-        const result = await pager.pageIn({
-          projectId: body.project_id,
-          paths: body.paths,
-          ...(body.branch === undefined ? {} : { branch: body.branch }),
-          ...(body.max_tokens === undefined ? {} : { maxTokens: body.max_tokens }),
-          includeNegativeConstraints: body.include_negative_constraints ?? true,
-          format: body.format ?? "markdown",
-          surface: "extension",
-          tier: "T2",
-          daemon: { version: this.version, pid: this.pid },
-        });
-        this.send(response, 200, { ok: true, ...result }, cors);
-        return;
-      }
-
-      if (method === "POST" && url.pathname === "/v1/tools/context_capsule") {
-        await this.authorize(request, "read");
-        const body = parseBody(capsuleSchema, await this.readJson(request));
-        const capsule = new CapsuleService({ db: this.engine.db });
-        const result = await capsule.export({
-          projectId: body.project_id,
-          ...(body.branch === undefined ? {} : { branch: body.branch }),
-          ...(body.checkpoint_id === undefined ? {} : { checkpointId: body.checkpoint_id }),
-          ...(body.max_tokens === undefined ? {} : { maxTokens: body.max_tokens }),
-          ...(body.objective === undefined ? {} : { objective: body.objective }),
-        });
+        await this.authorize(request, scope);
+        const params = await this.readJson(request);
+        const result = await dispatchTool(name, params, this.toolContext());
         this.send(response, 200, { ok: true, ...result }, cors);
         return;
       }
@@ -503,14 +468,4 @@ export class DaemonServer {
     });
     this.sendError(response, 500, new ChronosError("INTERNAL", "internal error"), cors);
   }
-}
-
-function parseBody<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    throw new ChronosError("INVALID_REQUEST", "request body failed validation", {
-      details: { issues: result.error.issues },
-    });
-  }
-  return result.data;
 }
