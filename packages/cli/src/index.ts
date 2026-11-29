@@ -7,6 +7,13 @@ import {
   allocatePort,
   BootService,
   CapsuleService,
+  CONSTRAINT_EVIDENCE_KINDS,
+  CONSTRAINT_SEVERITIES,
+  CONSTRAINT_STATUSES,
+  type ConstraintEvidenceInput,
+  type ConstraintEvidenceKind,
+  type ConstraintSeverity,
+  type ConstraintStatus,
   clearDaemonState,
   countCheckpoints,
   DaemonServer,
@@ -107,6 +114,50 @@ async function waitForState(
     await delay(50);
   }
   return null;
+}
+
+function parseEvidenceKind(value: string): ConstraintEvidenceKind {
+  if (!(CONSTRAINT_EVIDENCE_KINDS as readonly string[]).includes(value)) {
+    throw new ChronosError(
+      "INVALID_REQUEST",
+      `unknown evidence kind "${value}" (expected ${CONSTRAINT_EVIDENCE_KINDS.join(", ")})`,
+    );
+  }
+  return value as ConstraintEvidenceKind;
+}
+
+function parseSeverity(value: string): ConstraintSeverity {
+  if (!(CONSTRAINT_SEVERITIES as readonly string[]).includes(value)) {
+    throw new ChronosError(
+      "INVALID_REQUEST",
+      `unknown severity "${value}" (expected ${CONSTRAINT_SEVERITIES.join(", ")})`,
+    );
+  }
+  return value as ConstraintSeverity;
+}
+
+function parseConstraintStatus(value: string): ConstraintStatus {
+  if (!(CONSTRAINT_STATUSES as readonly string[]).includes(value)) {
+    throw new ChronosError(
+      "INVALID_REQUEST",
+      `unknown status "${value}" (expected ${CONSTRAINT_STATUSES.join(", ")})`,
+    );
+  }
+  return value as ConstraintStatus;
+}
+
+function evidenceFromOptions(options: {
+  command?: string;
+  exitCode?: number;
+  logHash?: string;
+  url?: string[];
+}): ConstraintEvidenceInput | null {
+  const evidence: ConstraintEvidenceInput = {};
+  if (options.command !== undefined) evidence.command = options.command;
+  if (options.exitCode !== undefined) evidence.exit_code = options.exitCode;
+  if (options.logHash !== undefined) evidence.log_hash = options.logHash;
+  if (options.url !== undefined && options.url.length > 0) evidence.urls = options.url;
+  return Object.keys(evidence).length === 0 ? null : evidence;
 }
 
 const program = new Command();
@@ -493,6 +544,152 @@ program
               `bytes=${row.snapshot_bytes}\n`,
           );
         }
+      }
+    } finally {
+      engine.close();
+    }
+  });
+
+const constraints = program
+  .command("constraints")
+  .description("record failed approaches and promote them to blocking");
+
+constraints
+  .command("flag <project>")
+  .description("record a failed approach so it is not retried")
+  .option("-b, --branch <branch>", "branch the observation belongs to", "main")
+  .option("--project-global", "apply the constraint to every branch", false)
+  .option("-n, --node <path>", "attach the constraint to a node path")
+  .requiredOption("-a, --approach <text>", "imperative description of the failed approach")
+  .requiredOption("-r, --reason <text>", "observed failure reason")
+  .option(
+    "--evidence-kind <kind>",
+    `evidence kind: ${CONSTRAINT_EVIDENCE_KINDS.join("|")}`,
+    "agent_reported",
+  )
+  .option(
+    "--severity <severity>",
+    `requested severity: ${CONSTRAINT_SEVERITIES.join("|")}`,
+    "caution",
+  )
+  .option("--command <command>", "command that produced the evidence")
+  .option("--exit-code <code>", "evidence exit code", (value: string) => Number(value))
+  .option("--log-hash <hash>", "sha256 of the redacted log")
+  .option("--url <url...>", "evidence URL (repeatable)")
+  .option("--json", "machine-readable output", false)
+  .action(
+    async (
+      reference: string,
+      options: {
+        branch: string;
+        projectGlobal: boolean;
+        node?: string;
+        approach: string;
+        reason: string;
+        evidenceKind: string;
+        severity: string;
+        command?: string;
+        exitCode?: number;
+        logHash?: string;
+        url?: string[];
+        json: boolean;
+      },
+    ) => {
+      const engine = await openEngine();
+      try {
+        const project = await projectByRef(engine, reference);
+        const result = await engine.constraints.flagDeadEnd({
+          projectId: project.id,
+          branch: options.projectGlobal ? null : options.branch,
+          ...(options.node === undefined ? {} : { nodePath: options.node }),
+          failedApproach: options.approach,
+          failureReason: options.reason,
+          evidenceKind: parseEvidenceKind(options.evidenceKind),
+          severity: parseSeverity(options.severity),
+          evidence: evidenceFromOptions(options),
+          sourceSurface: "cli",
+        });
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ ok: true, result }, null, 2)}\n`);
+        } else {
+          const row = result.constraint;
+          process.stdout.write(
+            `${row.id}  ${row.severity}  occurrences=${row.occurrences}  ` +
+              `branch=${row.branch ?? "*"}  node=${row.nodePath ?? "*"}\n`,
+          );
+          if (result.dedupeHit) process.stdout.write("dedupe: existing row incremented\n");
+          for (const warning of result.warnings) {
+            process.stdout.write(`warning: ${warning.code}: ${warning.message}\n`);
+          }
+        }
+      } finally {
+        engine.close();
+      }
+    },
+  );
+
+constraints
+  .command("list <project>")
+  .description("list negative constraints, blocking first")
+  .option("-b, --branch <branch>", "include this branch and project-global rows")
+  .option("--status <status>", `filter status: ${CONSTRAINT_STATUSES.join("|")}`)
+  .option("--limit <n>", "maximum rows", (value: string) => Number(value), 50)
+  .option("--json", "machine-readable output", false)
+  .action(
+    async (
+      reference: string,
+      options: { branch?: string; status?: string; limit: number; json: boolean },
+    ) => {
+      const engine = await openEngine();
+      try {
+        const project = await projectByRef(engine, reference);
+        const rows = await engine.constraints.list(project.id, {
+          ...(options.branch === undefined ? {} : { branch: options.branch }),
+          ...(options.status === undefined
+            ? {}
+            : { status: parseConstraintStatus(options.status) }),
+          limit: options.limit,
+        });
+
+        if (options.json) {
+          process.stdout.write(`${JSON.stringify({ ok: true, constraints: rows }, null, 2)}\n`);
+        } else if (rows.length === 0) {
+          process.stdout.write("no constraints\n");
+        } else {
+          for (const row of rows) {
+            process.stdout.write(
+              `${row.id}  ${row.severity}  occurrences=${row.occurrences}  ` +
+                `branch=${row.branch ?? "*"}  node=${row.nodePath ?? "*"}  ${row.failedApproach}\n`,
+            );
+          }
+        }
+      } finally {
+        engine.close();
+      }
+    },
+  );
+
+constraints
+  .command("promote <id>")
+  .description("promote a constraint to blocking with human/CI attribution")
+  .option("--by <actor>", "promoter identity", "user:local")
+  .option("--evidence <verification-event-id>", "verification event backing the promotion")
+  .option("--json", "machine-readable output", false)
+  .action(async (id: string, options: { by: string; evidence?: string; json: boolean }) => {
+    const engine = await openEngine();
+    try {
+      const promoted = await engine.constraints.promote(id, {
+        promotedBy: options.by,
+        ...(options.evidence === undefined ? {} : { evidenceEventId: options.evidence }),
+      });
+
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify({ ok: true, constraint: promoted }, null, 2)}\n`);
+      } else {
+        process.stdout.write(
+          `${promoted.id}  ${promoted.severity}  promoted_by=${promoted.promotedBy}\n`,
+        );
       }
     } finally {
       engine.close();

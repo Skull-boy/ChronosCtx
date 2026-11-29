@@ -1608,7 +1608,7 @@ type ToolError = {
   code: "NODE_NOT_FOUND" | "VERSION_CONFLICT" | "EVIDENCE_REQUIRED" | "PATH_INVALID"
       | "PATH_RESERVED" | "NODE_INVALID" | "NODE_OVERSIZED"
       | "PROJECT_NOT_FOUND" | "BRANCH_NOT_FOUND" | "CHECKPOINT_NOT_FOUND"
-      | "INVALID_REQUEST"
+      | "CONSTRAINT_NOT_FOUND" | "INVALID_REQUEST"
       | "PROJECT_BUSY" | "CHECKPOINT_PARTIAL" | "RESTORE_VERIFY_FAILED"
       | "CAPSULE_INVALID"
       | "WORKTREE_DIRTY" | "WRITE_REJECTED_BRANCH_QUIESCED" | "BUDGET_EXCEEDED"
@@ -2215,8 +2215,8 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [ ] Invariant property test: 10k random commit sequences produce zero unevidenced `verified` heads and zero false-`fresh` nodes.
 
 #### 1.5 Negative constraints (C8)
-- [ ] `flag_dead_end` core with branch-inclusive dedupe key, `occurrences++`, `evidence_kind`, severity default `caution`.
-- [ ] Agent-supplied `blocking` downgraded unless evidence or human/CI promotion; `constraints promote` CLI.
+- [x] `flag_dead_end` core with branch-inclusive dedupe key, `occurrences++`, `evidence_kind`, severity default `caution`.
+- [x] Agent-supplied `blocking` downgraded unless evidence or human/CI promotion; `constraints promote` CLI.
 - [x] Attachment scopes: node, branch-global, project-global; inheritance into boot + page_in.
 - [x] Constraint rendering is compact (`DO NOT: … → why`) and respects the 5-item / 10-item caps.
 

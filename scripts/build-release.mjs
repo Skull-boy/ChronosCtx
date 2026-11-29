@@ -423,8 +423,15 @@ function main() {
       cwd: stage,
     },
   );
-  const packInfo = JSON.parse(packed.stdout);
-  const tarball = join(RELEASE_DIR, packInfo[0].filename);
+  // npm <=11 reports `npm pack --json` as an array; npm 12 reports an object
+  // keyed by package name. Both carry the same entry, and the release gate must
+  // not depend on the host's npm major.
+  const packOutput = JSON.parse(packed.stdout);
+  const packInfo = Array.isArray(packOutput) ? packOutput[0] : Object.values(packOutput)[0];
+  if (packInfo === undefined || typeof packInfo.filename !== "string") {
+    throw new Error("npm pack did not report a tarball");
+  }
+  const tarball = join(RELEASE_DIR, packInfo.filename);
   const digest = sha256(tarball);
   const signature = signArtifact(tarball);
 
@@ -456,8 +463,8 @@ function main() {
     },
     artifact: {
       tarball: basename(tarball),
-      bytes: packInfo[0].size,
-      files: packInfo[0].entryCount,
+      bytes: packInfo.size,
+      files: packInfo.entryCount,
       sha256: digest,
       bundle_bytes: readFileSync(bundle).byteLength,
       sbom: "sbom.cdx.json",

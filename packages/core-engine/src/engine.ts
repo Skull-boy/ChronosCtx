@@ -15,6 +15,7 @@ import {
 } from "./db/migrate.js";
 import { CheckpointService } from "./services/checkpoints.js";
 import { CommitService } from "./services/commit.js";
+import { ConstraintService } from "./services/constraints.js";
 import { ProjectService } from "./services/projects.js";
 import { SnapshotService } from "./services/snapshots.js";
 
@@ -41,6 +42,7 @@ export interface Engine {
   readonly ids: IdGenerator;
   readonly projects: ProjectService;
   readonly commit: CommitService;
+  readonly constraints: ConstraintService;
   readonly snapshots: SnapshotService;
   readonly checkpoints: CheckpointService;
   status(): Promise<EngineStatus>;
@@ -65,6 +67,7 @@ export async function openEngine(options: OpenEngineOptions = {}): Promise<Engin
 
   const projects = new ProjectService({ db, ids, clock });
   const commit = new CommitService({ db, ids, clock });
+  const constraints = new ConstraintService({ db, ids, clock });
   const snapshots = new SnapshotService({ db, ids, clock });
   const checkpoints = new CheckpointService({ db, ids, clock });
 
@@ -75,6 +78,7 @@ export async function openEngine(options: OpenEngineOptions = {}): Promise<Engin
     ids,
     projects,
     commit,
+    constraints,
     snapshots,
     checkpoints,
     status: async (): Promise<EngineStatus> => {

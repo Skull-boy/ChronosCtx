@@ -21,7 +21,7 @@ Phase 0 also showed why a stored boolean is insufficient: the same reasoning nod
 6. **Verification is immutable and linked.** Every promotion inserts a `verification_events` row and stores its `verification_event_id` and `verified_tree_hash` on the version. Rewind never deletes evidence; it only changes which head points where.
 7. **Deprecated is excluded from boot but retrievable by path**, with a `DEPRECATED` warning. Deleting a decision is not the same as retiring it.
 8. **Labels are daemon-generated and non-suppressible.** `<<<UNVERIFIED …>>>` and `<<<STALE — verified against <tree>, current tree differs>>>` are emitted by the renderer; no tool argument can turn them off.
-9. **Agent-authored blocking constraints are not trusted.** A negative constraint defaults to `caution`; promotion to `blocking` requires a human or CI promotion path with evidence.
+9. **Agent-authored blocking constraints are not trusted.** A negative constraint defaults to `caution`. At flag time `blocking` is accepted only for `test_failure`/`build_failure` with a non-zero evidence exit code, or for `user_reported`/`incident` with an evidence object, and never from a web surface; every other requested `blocking` is recorded as `caution` with a `CONSTRAINT_DOWNGRADED` warning. Without failure evidence, promotion to `blocking` requires the attributed human/CI path, `chronos constraints promote --evidence <id>`.
 
 ## Consistency note: what "metadata-only" means here
 

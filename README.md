@@ -85,7 +85,7 @@ Phase 0 built one rig per question and ran it on two hosts. These are the number
 | Bearer tokens | scrypt-hashed at rest, scoped `read < write < admin`, expiring, revocable |
 | Filesystem probe | network and synced drives refused with `UNSAFE_FILESYSTEM` |
 | Verified-head invariant | **10,000** randomized commits, zero unevidenced verified heads |
-| Statement coverage | **87.6%** `core-engine`, **95.2%** `shared-types` (gate: 85%) |
+| Statement coverage | **88.1%** `core-engine`, **95.2%** `shared-types` (gate: 85%) |
 | Release dry-run | **1 package, 0 transitive, 0 lifecycle scripts**; SBOM emitted; signature verifies |
 
 **Reading the numbers.** Windows figures are host-bound: real-time scanning and per-process cost dominate them, so the harness publishes a spawn floor beside every series. The cache-adjusted paging figure is negative because prompt caching reverses the raw saving, and both are always reported together. The token figures are measured against the actual schemas and fixtures; the paging model is an 8-turn scenario documented in the method.
@@ -104,7 +104,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 | `context_commit` core, D1 versioning, optimistic concurrency | ✅ |
 | Epistemic gate, evidence rules, tree-bound freshness | ✅ |
 | Snapshots, dedupe, state-only checkpoints | ✅ |
-| CLI (`migrate`, `doctor`, `project`, `stats`) | ✅ |
+| CLI (`migrate`, `doctor`, `project`, `constraints`, `stats`) | ✅ |
 | Pager, boot index, tool-surface budget | ✅ |
 | Capsule v1 and render hash | ✅ |
 | Daemon, loopback security, filesystem probe | ✅ |
@@ -119,7 +119,7 @@ node scripts/verify-phase.mjs --phase 1    # 18/18 today
 node scripts/verify-phase.mjs --list
 ```
 
-270 unit and property tests currently pass, including 10,000 randomized commit sequences with zero unevidenced verified heads, 1,000 randomized fork/commit interleavings, 200-checkpoint dedupe, 5,000 generated freshness histories, a measured 300-node boot index, byte-identical capsule renders, eight Host/Origin rejection cases, and the network/synced-drive probe.
+310 unit and property tests currently pass, including 10,000 randomized commit sequences with zero unevidenced verified heads, 1,000 randomized fork/commit interleavings, 200-checkpoint dedupe, 5,000 generated freshness histories, a measured 300-node boot index, byte-identical capsule renders, eight Host/Origin rejection cases, the network/synced-drive probe, and 28 negative-constraint cases covering branch-inclusive dedupe, evidence-gated severity, and attributed promotion.
 
 ## Quickstart
 

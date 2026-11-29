@@ -39,5 +39,6 @@ export * from "./repositories/verification.js";
 
 export * from "./services/checkpoints.js";
 export * from "./services/commit.js";
+export * from "./services/constraints.js";
 export * from "./services/projects.js";
 export * from "./services/snapshots.js";
