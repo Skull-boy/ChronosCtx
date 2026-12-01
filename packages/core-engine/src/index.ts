@@ -7,6 +7,7 @@ export * from "./config.js";
 export * from "./content/hash.js";
 export * from "./content/snapshot.js";
 export * from "./daemon/guard.js";
+export * from "./daemon/ipc.js";
 export * from "./daemon/lifecycle.js";
 export * from "./daemon/openapi.js";
 export * from "./daemon/server.js";

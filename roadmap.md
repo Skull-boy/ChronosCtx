@@ -2245,7 +2245,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 #### 1.9 Daemon skeleton, ports, security
 - [x] `node:http` app with a shared zod dispatcher (`daemon/tools.ts`) serving `/v1/health`, `/v1/projects`, and the Phase-1 tools `context_boot`, `context_page_in`, `context_capsule`, `context_commit`, `context_checkpoint`, `context_fork`, `context_flag_dead_end` (Fastify is retired — see ADR-0025). `context_rewind` remains Phase 2.
 - [x] Remaining `/v1/tools/*` routes and OpenAPI 3.1 generation from the same zod schemas (`daemon/openapi.ts`, `GET /v1/openapi.json`, `chronos api openapi`).
-- [ ] IPC transport (named pipe / unix socket) + `daemon.lock` with PID/port/protocol; stale-lock recovery.
+- [x] IPC transport (newline-delimited JSON over a Windows named pipe or a `0600` unix socket) reusing the shared dispatcher; `daemon.lock` with PID/port/protocol and stale-lock recovery; `serve --ipc|--ipc-only`; `daemon start` enables IPC and writes `ipc_path` into `run/daemon.json`.
 - [x] Loopback HTTP with bearer auth (scrypt-hashed tokens, scoped, expiring; ADR-0027), CORS allowlist, `Host`/`Origin` validation, request size limits, idle shutdown.
 - [x] Per-user port allocation 4870–4899 with `run/daemon.json` discovery; `PORT_RANGE_EXHAUSTED` with owning PIDs; 4872 reserved.
 - [x] Filesystem probe: refuse network/synced drives (`UNSAFE_FILESYSTEM`) for `CHRONOS_HOME`, object store, and workspace.

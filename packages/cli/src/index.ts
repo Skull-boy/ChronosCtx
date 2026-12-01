@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   acquireDaemonLock,
@@ -22,6 +22,7 @@ import {
   daemonFiles,
   type Engine,
   getProjectById,
+  IpcServer,
   isProcessAlive,
   isTokenScope,
   loadConfig,
@@ -751,7 +752,7 @@ daemon
 
 daemon
   .command("serve")
-  .description("serve the loopback HTTP API in the foreground")
+  .description("serve the loopback HTTP and/or IPC API in the foreground")
   .option(
     "--port <n>",
     "port to bind (0 selects an ephemeral port)",
@@ -763,6 +764,8 @@ daemon
     `allocate a port from the per-user range ${PORT_RANGE.start}-${PORT_RANGE.end}`,
     false,
   )
+  .option("--ipc", "also listen on the local IPC socket", false)
+  .option("--ipc-only", "listen only on IPC; bind no TCP port", false)
   .option(
     "--idle <seconds>",
     "shut down after this many idle seconds (0 disables)",
@@ -775,18 +778,22 @@ daemon
     async (options: {
       port: number;
       auto: boolean;
+      ipc: boolean;
+      ipcOnly: boolean;
       idle: number;
       anonymous: boolean;
       json: boolean;
     }) => {
       const engine = await openEngine();
       const home = engine.config.home;
+      const ipcEnabled = options.ipc || options.ipcOnly;
       let server: DaemonServer | undefined;
+      let ipc: IpcServer | undefined;
       let locked = false;
       let stateWritten = false;
       try {
         const tokens = tokenStore(engine);
-        if (!options.anonymous && (await tokens.list()).length === 0) {
+        if (!options.ipcOnly && !options.anonymous && (await tokens.list()).length === 0) {
           throw new ChronosError("UNAUTHORIZED", "no daemon tokens exist", {
             hint:
               "run `chronos token issue --label local --scope read --scope write` first, " +
@@ -796,7 +803,7 @@ daemon
 
         const lock = await acquireDaemonLock(home, {
           pid: process.pid,
-          protocol: "http",
+          protocol: options.ipcOnly ? "ipc" : "http",
           created_at: engine.clock.now(),
         });
         if (!lock.acquired) {
@@ -831,35 +838,51 @@ daemon
         };
 
         let started: { server: DaemonServer; url: string; port: number } | undefined;
-        if (options.auto) {
-          // Probing a port and binding it are separate steps, so retry when a
-          // racing process wins the port in between.
-          for (let attempt = 0; attempt < 8 && started === undefined; attempt += 1) {
-            const candidatePort = await allocatePort(PORT_RANGE);
-            try {
-              started = await startServer(candidatePort);
-            } catch (error) {
-              if (error instanceof ChronosError && error.code === "PORT_RANGE_EXHAUSTED") continue;
-              throw error;
+        if (!options.ipcOnly) {
+          if (options.auto) {
+            // Probing a port and binding it are separate steps, so retry when a
+            // racing process wins the port in between.
+            for (let attempt = 0; attempt < 8 && started === undefined; attempt += 1) {
+              const candidatePort = await allocatePort(PORT_RANGE);
+              try {
+                started = await startServer(candidatePort);
+              } catch (error) {
+                if (error instanceof ChronosError && error.code === "PORT_RANGE_EXHAUSTED") {
+                  continue;
+                }
+                throw error;
+              }
             }
+            if (started === undefined) {
+              throw new ChronosError("PORT_RANGE_EXHAUSTED", "no daemon port could be bound", {
+                details: { range: PORT_RANGE },
+              });
+            }
+          } else {
+            started = await startServer(options.port);
           }
-          if (started === undefined) {
-            throw new ChronosError("PORT_RANGE_EXHAUSTED", "no daemon port could be bound", {
-              details: { range: PORT_RANGE },
-            });
-          }
-        } else {
-          started = await startServer(options.port);
+          server = started.server;
         }
 
-        server = started.server;
+        let ipcPath: string | null = null;
+        if (ipcEnabled) {
+          ipc = new IpcServer({
+            engine,
+            version: manifest.version,
+            logger: (event) => {
+              if (options.json) process.stdout.write(`${JSON.stringify(event)}\n`);
+            },
+          });
+          ipcPath = await ipc.start();
+        }
+
         const state: DaemonState = {
           version: 1,
           pid: process.pid,
-          protocol: "http",
-          port: started.port,
-          url: started.url,
-          ipc_path: null,
+          protocol: options.ipcOnly ? "ipc" : "http",
+          port: started?.port ?? null,
+          url: started?.url ?? null,
+          ipc_path: ipcPath,
           started_at: engine.clock.now(),
           cli_version: manifest.version,
         };
@@ -870,15 +893,21 @@ daemon
           process.stdout.write(
             `${JSON.stringify({
               ok: true,
-              url: started.url,
-              port: started.port,
+              url: started?.url ?? null,
+              port: started?.port ?? null,
+              ipc_path: ipcPath,
               pid: process.pid,
               anonymous: options.anonymous,
             })}\n`,
           );
         } else {
-          process.stdout.write(`chronos daemon listening on ${started.url}\n`);
-          if (options.anonymous) {
+          if (started !== undefined) {
+            process.stdout.write(`chronos daemon listening on ${started.url}\n`);
+          }
+          if (ipcPath !== null) {
+            process.stdout.write(`chronos daemon IPC listening on ${ipcPath}\n`);
+          }
+          if (options.anonymous && started !== undefined) {
             process.stdout.write(
               "warning: anonymous loopback access is enabled; use only for local testing\n",
             );
@@ -891,6 +920,7 @@ daemon
           process.once("SIGTERM", shutdown);
         });
       } finally {
+        if (ipc !== undefined) await ipc.stop().catch(() => {});
         if (server !== undefined) await server.stop().catch(() => {});
         if (locked) {
           if (stateWritten) await clearDaemonState(home);
@@ -915,7 +945,8 @@ daemon
         );
       } else {
         process.stdout.write(
-          `chronos daemon already running (pid ${existing.pid}) on ${existing.url ?? "unknown"}\n`,
+          `chronos daemon already running (pid ${existing.pid}) on ` +
+            `${existing.url ?? existing.ipc_path ?? "unknown"}\n`,
         );
       }
       return;
@@ -943,7 +974,7 @@ daemon
     const child = ((): ReturnType<typeof spawn> => {
       const logFd = openSync(files.log, "a");
       try {
-        return spawn(process.execPath, [entry, "daemon", "serve", "--auto", "--json"], {
+        return spawn(process.execPath, [entry, "daemon", "serve", "--auto", "--json", "--ipc"], {
           detached: true,
           stdio: ["ignore", logFd, logFd],
           windowsHide: true,
@@ -972,7 +1003,10 @@ daemon
     if (options.json) {
       process.stdout.write(`${JSON.stringify({ ok: true, running: true, ...state })}\n`);
     } else {
-      process.stdout.write(`chronos daemon started (pid ${state.pid}) on ${state.url}\n`);
+      process.stdout.write(
+        `chronos daemon started (pid ${state.pid}) on ` +
+          `${state.url ?? state.ipc_path ?? "unknown"}\n`,
+      );
     }
   });
 
@@ -988,6 +1022,9 @@ daemon
       const reason = state === null ? "not_running" : "stale_state";
       await clearDaemonState(config.home);
       await releaseDaemonLock(config.home);
+      if (state !== null && state.ipc_path !== null && process.platform !== "win32") {
+        rmSync(state.ipc_path, { force: true });
+      }
       if (options.json) {
         process.stdout.write(`${JSON.stringify({ ok: true, stopped: false, reason })}\n`);
       } else {
@@ -1022,6 +1059,9 @@ daemon
 
     await clearDaemonState(config.home);
     await releaseDaemonLock(config.home);
+    if (state.ipc_path !== null && process.platform !== "win32") {
+      rmSync(state.ipc_path, { force: true });
+    }
     if (options.json) {
       process.stdout.write(`${JSON.stringify({ ok: true, stopped: true, pid: state.pid })}\n`);
     } else {
@@ -1051,7 +1091,8 @@ daemon
       }
     }
 
-    const running = alive && health !== null;
+    const running =
+      alive && state !== null && (state.url !== null ? health !== null : state.ipc_path !== null);
     if (options.json) {
       process.stdout.write(
         `${JSON.stringify({ ok: true, running, state, lock, health }, null, 2)}\n`,
@@ -1060,9 +1101,12 @@ daemon
       process.stdout.write("chronos daemon is not running\n");
     } else if (state !== null) {
       process.stdout.write(`chronos daemon running (pid ${state.pid})\n`);
-      process.stdout.write(`  url       ${state.url ?? "unknown"}\n`);
+      process.stdout.write(`  url       ${state.url ?? "none (ipc-only)"}\n`);
+      process.stdout.write(`  ipc       ${state.ipc_path ?? "none"}\n`);
       process.stdout.write(`  protocol  ${state.protocol}\n`);
-      process.stdout.write(`  health    ${health === null ? "unreachable" : "ok"}\n`);
+      process.stdout.write(
+        `  health    ${state.url === null ? "ipc-only" : health === null ? "unreachable" : "ok"}\n`,
+      );
     }
     if (!running) process.exitCode = 1;
   });

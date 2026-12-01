@@ -109,6 +109,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 | Capsule v1 and render hash | ✅ |
 | Daemon, loopback security, filesystem probe | ✅ |
 | Shared tool dispatcher, Phase-1 HTTP routes, OpenAPI 3.1 | ✅ |
+| IPC transport (unix socket / named pipe) + daemon lifecycle | ✅ |
 | Epistemic invariant under load, coverage gate, release dry-run | ✅ |
 | MCP surface, shadow git, rewind, forks | Phase 2 |
 
@@ -120,7 +121,7 @@ node scripts/verify-phase.mjs --phase 1    # 18/18 today
 node scripts/verify-phase.mjs --list
 ```
 
-339 unit and property tests currently pass, including 10,000 randomized commit sequences with zero unevidenced verified heads, 1,000 randomized fork/commit interleavings, 200-checkpoint dedupe, 5,000 generated freshness histories, a measured 300-node boot index, byte-identical capsule renders, eight Host/Origin rejection cases, the network/synced-drive probe, 28 negative-constraint cases covering branch-inclusive dedupe, evidence-gated severity, and attributed promotion, and 29 dispatcher/route tests covering the shared zod contract, all Phase-1 HTTP tools, and the generated OpenAPI document.
+347 unit and property tests currently pass, including 10,000 randomized commit sequences with zero unevidenced verified heads, 1,000 randomized fork/commit interleavings, 200-checkpoint dedupe, 5,000 generated freshness histories, a measured 300-node boot index, byte-identical capsule renders, eight Host/Origin rejection cases, the network/synced-drive probe, 28 negative-constraint cases covering branch-inclusive dedupe, evidence-gated severity, and attributed promotion, 29 dispatcher/route tests covering the shared zod contract, all Phase-1 HTTP tools, and the generated OpenAPI document, and 8 IPC tests covering framing, ordering, concurrency, oversized frames, and socket cleanup.
 
 ## Quickstart
 
@@ -174,7 +175,8 @@ node packages/cli/dist/index.js constraints promote <id> --by user:local
 node packages/cli/dist/index.js api openapi --out openapi.json   # generated from the zod schemas
 node packages/cli/dist/index.js daemon probe .        # local disk vs network/synced drive
 node packages/cli/dist/index.js token issue --label extension --scope read
-node packages/cli/dist/index.js daemon serve          # loopback HTTP, bearer auth
+node packages/cli/dist/index.js daemon serve --ipc    # loopback HTTP + local IPC socket
+node packages/cli/dist/index.js daemon start           # detached; status --json reports ipc_path
 ```
 
 State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe` classifies a path before you move `CHRONOS_HOME`; the daemon refuses network and synced drives with `UNSAFE_FILESYSTEM`, because a WAL database on a sync client is a corruption generator.
