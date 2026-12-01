@@ -14,6 +14,7 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,6 +52,14 @@ function workspacePackages() {
 
 function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
+}
+
+function sha256File(file) {
+  return createHash("sha256").update(readFileSync(file)).digest("hex");
+}
+
+function sha256Text(text) {
+  return createHash("sha256").update(text).digest("hex");
 }
 
 function prodClosure(packageDir) {
@@ -176,15 +185,24 @@ function checkRuntimeLifecycle(packages) {
       }
     }
   }
-  return { failures, closures, inspected: inspected.size };
+  return {
+    failures,
+    closures,
+    inspected: inspected.size,
+    identities: [...inspected].sort(),
+  };
 }
 
 function checkBuildRatchet() {
   const entries = installedTree();
   const withScripts = [];
+  const identities = [];
   for (const file of entries) {
     try {
       const { manifest, declared } = lifecycleOf(file);
+      if (typeof manifest.name === "string" && typeof manifest.version === "string") {
+        identities.push(`${manifest.name}@${manifest.version}`);
+      }
       if (declared.length > 0) {
         withScripts.push({ name: manifest.name, version: manifest.version, scripts: declared });
       }
@@ -205,7 +223,7 @@ function checkBuildRatchet() {
       });
     }
   }
-  return { failures, withScripts, baseline };
+  return { failures, withScripts, baseline, identities: identities.sort() };
 }
 
 async function checkProvenance(packages) {
@@ -378,6 +396,38 @@ async function main() {
     }
   }
 
+  const failures = [
+    ...checkNpmrc(),
+    ...checkOnlyBuiltDependencies(),
+    ...checkExactPins(packages),
+    ...runtimeClosure.failures,
+    ...ratchet.failures,
+    ...budgetFailures,
+    ...provenance.failures,
+    ...checkActionPins(),
+    ...checkLockfilePairing(),
+  ];
+
+  const lockfile = join(ROOT, "pnpm-lock.yaml");
+  const lockfileHash = existsSync(lockfile) ? sha256File(lockfile) : null;
+  const dependencyDigest = sha256Text(
+    ["runtime", ...runtimeClosure.identities, "build", ...ratchet.identities].join("\n"),
+  );
+  const sharedTypesDeps =
+    sharedTypes === undefined ? 0 : Object.keys(sharedTypes.manifest.dependencies ?? {}).length;
+  const budget = {
+    verdict: budgetFailures.length === 0 ? "pass" : "fail",
+    max_direct_runtime: MAX_DIRECT_RUNTIME,
+    direct_runtime: directRuntime.size,
+    shared_types_runtime_deps: sharedTypesDeps,
+    failures: budgetFailures,
+  };
+  const provenanceStatus = provenance.skipped
+    ? "skipped"
+    : provenance.failures.length > 0
+      ? "failed"
+      : "checked";
+
   const results = {
     scope: {
       installTime: "runtime closure of published packages",
@@ -388,24 +438,27 @@ async function main() {
       workspacePackages: packages.length,
       directRuntime: directRuntime.size,
       runtimeClosurePackages: runtimeClosure.inspected,
-      buildTreePackages: installedTree().length,
+      buildTreePackages: ratchet.identities.length,
       buildTreeLifecyclePackages: ratchet.withScripts.length,
+    },
+    digests: {
+      lockfile: lockfileHash,
+      dependencies: dependencyDigest,
+    },
+    budget,
+    provenance: {
+      status: provenanceStatus,
+      release,
+      checked: provenance.checked,
+      skipped: provenance.skipped,
+      failures: provenance.failures.length,
     },
     runtimeClosures: runtimeClosure.closures,
     packageManager: rootManifest.packageManager ?? null,
     ratchetBaseline: ratchet.baseline,
     buildTreeLifecycle: ratchet.withScripts,
-    failures: [
-      ...checkNpmrc(),
-      ...checkOnlyBuiltDependencies(),
-      ...checkExactPins(packages),
-      ...runtimeClosure.failures,
-      ...ratchet.failures,
-      ...budgetFailures,
-      ...provenance.failures,
-      ...checkActionPins(),
-      ...checkLockfilePairing(),
-    ],
+    failures,
+    result: failures.length === 0 ? "PASS" : "FAIL",
   };
 
   if (asJson) {
@@ -420,6 +473,14 @@ async function main() {
     process.stdout.write(
       `  build tree              ${results.counts.buildTreePackages} packages, ${results.counts.buildTreeLifecyclePackages} declare lifecycle scripts (ratcheted)\n`,
     );
+    process.stdout.write(`  lockfile sha256         ${results.digests.lockfile ?? "missing"}\n`);
+    process.stdout.write(`  dependency digest       ${results.digests.dependencies}\n`);
+    process.stdout.write(
+      `  runtime budget          ${results.budget.verdict.toUpperCase()} ` +
+        `(${results.budget.direct_runtime}/${results.budget.max_direct_runtime} direct, ` +
+        `${results.budget.shared_types_runtime_deps} shared-types)\n`,
+    );
+    process.stdout.write(`  provenance              ${results.provenance.status}\n`);
     for (const item of results.buildTreeLifecycle) {
       process.stdout.write(`    - ${item.name}@${item.version}: ${item.scripts.join(", ")}\n`);
     }

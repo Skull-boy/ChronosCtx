@@ -1,7 +1,16 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   acquireDaemonLock,
   allocatePort,
@@ -16,6 +25,7 @@ import {
   type ConstraintSeverity,
   type ConstraintStatus,
   clearDaemonState,
+  collectDoctorChecks,
   countCheckpoints,
   DaemonServer,
   type DaemonState,
@@ -162,6 +172,173 @@ function evidenceFromOptions(options: {
   return Object.keys(evidence).length === 0 ? null : evidence;
 }
 
+interface SupplyChainScriptResult {
+  counts?: {
+    workspacePackages?: number;
+    directRuntime?: number;
+    runtimeClosurePackages?: number;
+    buildTreePackages?: number;
+    buildTreeLifecyclePackages?: number;
+  };
+  digests?: { lockfile?: string | null; dependencies?: string | null };
+  budget?: {
+    verdict?: string;
+    max_direct_runtime?: number;
+    direct_runtime?: number;
+    shared_types_runtime_deps?: number;
+    failures?: unknown[];
+  };
+  provenance?: {
+    status?: string;
+    release?: boolean;
+    checked?: number;
+    skipped?: boolean;
+    failures?: number;
+  };
+  packageManager?: string | null;
+  failures?: unknown[];
+}
+
+interface SupplyChainReport {
+  available: boolean;
+  ok: boolean;
+  result: "PASS" | "FAIL" | "UNAVAILABLE";
+  script: string | null;
+  lockfile_hash: string | null;
+  dependency_digest: string | null;
+  counts: {
+    workspace_packages: number;
+    direct_runtime: number;
+    install_tree_packages: number;
+    build_tree_packages: number;
+    lifecycle_scripts: number;
+    runtime_lifecycle_failures: number;
+  } | null;
+  provenance: {
+    status: string;
+    release: boolean;
+    checked: number;
+    skipped: boolean;
+    failures: number;
+  } | null;
+  budget: {
+    verdict: string;
+    max_direct_runtime: number;
+    direct_runtime: number;
+    shared_types_runtime_deps: number;
+    failures: unknown[];
+  } | null;
+  package_manager: string | null;
+  failures: unknown[];
+  error?: string;
+}
+
+function findSupplyChainScript(): string | null {
+  // Only the CLI's own checkout is trusted. Falling back to `process.cwd()`
+  // would let a cloned repository execute an arbitrary script through doctor.
+  const moduleRoot = fileURLToPath(new URL("../../../", import.meta.url));
+  const candidate = resolve(moduleRoot, "scripts", "check-supply-chain.mjs");
+  return existsSync(candidate) ? candidate : null;
+}
+
+function countOrZero(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function unavailableSupplyChain(script: string | null, error: string): SupplyChainReport {
+  return {
+    available: false,
+    ok: false,
+    result: "UNAVAILABLE",
+    script,
+    lockfile_hash: null,
+    dependency_digest: null,
+    counts: null,
+    provenance: null,
+    budget: null,
+    package_manager: null,
+    failures: [],
+    error,
+  };
+}
+
+/** Projection of `scripts/check-supply-chain.mjs --json`, not a second policy. */
+function collectSupplyChain(): SupplyChainReport {
+  const script = findSupplyChainScript();
+  if (script === null) {
+    return unavailableSupplyChain(
+      null,
+      "scripts/check-supply-chain.mjs is not present (published artifacts do not include the repo scripts)",
+    );
+  }
+
+  const result = spawnSync(process.execPath, [script, "--json"], {
+    cwd: dirname(dirname(script)),
+    encoding: "utf8",
+    timeout: 120_000,
+    windowsHide: true,
+    env: process.env,
+  });
+  const raw = `${result.stdout ?? ""}`.trim();
+  if (raw.length === 0) {
+    return unavailableSupplyChain(
+      script,
+      `${result.stderr ?? ""}`.trim() || `supply-chain check exited ${result.status ?? "unknown"}`,
+    );
+  }
+
+  let parsed: SupplyChainScriptResult;
+  try {
+    parsed = JSON.parse(raw) as SupplyChainScriptResult;
+  } catch {
+    return unavailableSupplyChain(script, "supply-chain check did not return valid JSON");
+  }
+  if (parsed.counts === undefined || parsed.digests === undefined) {
+    return unavailableSupplyChain(script, "supply-chain check returned an unexpected shape");
+  }
+
+  const failures = Array.isArray(parsed.failures) ? parsed.failures : [];
+  const budgetFailures = Array.isArray(parsed.budget?.failures) ? parsed.budget.failures : [];
+  const runtimeLifecycleFailures = failures.filter((failure) => {
+    if (typeof failure !== "object" || failure === null) return false;
+    return (failure as { rule?: unknown }).rule === 1;
+  }).length;
+  const ok = result.status === 0 && failures.length === 0;
+
+  return {
+    available: true,
+    ok,
+    result: ok ? "PASS" : "FAIL",
+    script,
+    lockfile_hash: parsed.digests.lockfile ?? null,
+    dependency_digest: parsed.digests.dependencies ?? null,
+    counts: {
+      workspace_packages: countOrZero(parsed.counts.workspacePackages),
+      direct_runtime: countOrZero(parsed.counts.directRuntime),
+      install_tree_packages: countOrZero(parsed.counts.runtimeClosurePackages),
+      build_tree_packages: countOrZero(parsed.counts.buildTreePackages),
+      lifecycle_scripts: countOrZero(parsed.counts.buildTreeLifecyclePackages),
+      runtime_lifecycle_failures: runtimeLifecycleFailures,
+    },
+    provenance: {
+      status: parsed.provenance?.status ?? "unknown",
+      release: parsed.provenance?.release === true,
+      checked: countOrZero(parsed.provenance?.checked),
+      skipped: parsed.provenance?.skipped === true,
+      failures: countOrZero(parsed.provenance?.failures),
+    },
+    budget: {
+      verdict: parsed.budget?.verdict ?? "unknown",
+      max_direct_runtime: countOrZero(parsed.budget?.max_direct_runtime),
+      direct_runtime: countOrZero(parsed.budget?.direct_runtime),
+      shared_types_runtime_deps: countOrZero(parsed.budget?.shared_types_runtime_deps),
+      failures: budgetFailures,
+    },
+    package_manager: parsed.packageManager ?? null,
+    failures,
+  };
+}
+
 const program = new Command();
 program
   .name("chronos")
@@ -237,64 +414,65 @@ program
 
 program
   .command("doctor")
-  .description("check the database, pragmas, schema level and runtime prerequisites")
+  .description("check the database, pragmas, disk, git, ports, daemon state and runtime")
+  .option("--supply-chain", "also run the repository supply-chain policy check", false)
   .option("--json", "machine-readable output", false)
-  .action(async (options: { json: boolean }) => {
+  .action(async (options: { supplyChain: boolean; json: boolean }) => {
     const engine = await openEngine({ migrate: false });
     try {
       const status = await engine.status();
-      const [major, minor] = process.versions.node.split(".").map(Number);
-      const nodeOk = (major ?? 0) > 22 || ((major ?? 0) === 22 && (minor ?? 0) >= 15);
-      const checks = [
-        {
-          name: "node",
-          ok: nodeOk,
-          detail: `${process.versions.node} (requires >= 22.15)`,
-        },
-        {
-          name: "schema",
-          ok: !status.schema.pending,
-          detail: `v${status.schema.current} (latest ${status.schema.latest})`,
-        },
-        {
-          name: "journal_mode",
-          ok: status.database.journalMode === "wal",
-          detail: status.database.journalMode,
-        },
-        {
-          name: "foreign_keys",
-          ok: status.database.foreignKeys,
-          detail: status.database.foreignKeys ? "on" : "off",
-        },
-        {
-          name: "busy_timeout",
-          ok: status.database.busyTimeoutMs === 5000,
-          detail: `${status.database.busyTimeoutMs} ms`,
-        },
-      ];
-      const ok = checks.every((check) => check.ok);
+      const checks = await collectDoctorChecks(engine);
+      const supplyChain = options.supplyChain ? collectSupplyChain() : null;
+      const ok = checks.every((check) => check.ok) && (supplyChain === null || supplyChain.ok);
+      const report = {
+        ok,
+        version: manifest.version,
+        home: status.config.home,
+        database: status.database,
+        schema: status.schema,
+        checks,
+        ...(supplyChain === null ? {} : { supply_chain: supplyChain }),
+      };
 
       if (options.json) {
-        process.stdout.write(
-          `${JSON.stringify(
-            {
-              ok,
-              version: manifest.version,
-              home: status.config.home,
-              database: status.database,
-              schema: status.schema,
-              checks,
-            },
-            null,
-            2,
-          )}\n`,
-        );
+        process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
       } else {
         process.stdout.write(`chronos ${manifest.version}\n`);
         process.stdout.write(`  home      ${status.config.home}\n`);
         process.stdout.write(`  database  ${status.database.file}\n`);
         for (const check of checks) {
           process.stdout.write(`  ${check.ok ? "PASS" : "FAIL"}  ${check.name}: ${check.detail}\n`);
+        }
+        if (supplyChain !== null) {
+          process.stdout.write("\nsupply chain\n");
+          if (!supplyChain.available || supplyChain.counts === null) {
+            process.stdout.write(`  FAIL  supply_chain: ${supplyChain.error ?? "unavailable"}\n`);
+          } else {
+            process.stdout.write(`  lockfile      ${supplyChain.lockfile_hash ?? "missing"}\n`);
+            process.stdout.write(`  dependencies  ${supplyChain.dependency_digest}\n`);
+            process.stdout.write(
+              `  install tree  ${supplyChain.counts.install_tree_packages} packages, ` +
+                `${supplyChain.counts.runtime_lifecycle_failures} lifecycle failures\n`,
+            );
+            process.stdout.write(
+              `  build tree    ${supplyChain.counts.build_tree_packages} packages, ` +
+                `${supplyChain.counts.lifecycle_scripts} declare lifecycle scripts (ratcheted)\n`,
+            );
+            process.stdout.write(
+              `  budget        ${supplyChain.budget?.verdict.toUpperCase() ?? "UNKNOWN"} ` +
+                `(${supplyChain.counts.direct_runtime}/${supplyChain.budget?.max_direct_runtime ?? "?"} direct)\n`,
+            );
+            process.stdout.write(
+              `  provenance    ${supplyChain.provenance?.status ?? "unknown"}\n`,
+            );
+            process.stdout.write(
+              `  result        ${supplyChain.result}` +
+                (supplyChain.failures.length > 0
+                  ? ` (${supplyChain.failures.length} failures)`
+                  : "") +
+                "\n",
+            );
+          }
         }
         process.stdout.write(ok ? "\nall checks passed\n" : "\none or more checks failed\n");
       }
