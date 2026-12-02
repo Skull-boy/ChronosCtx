@@ -193,6 +193,7 @@ State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe`
 | `packages/cli` | The `chronos` command surface. |
 | `docs/adr` | Architecture decisions and the alternatives each one rejected. |
 | `docs/phase0` | The feasibility report, method, and confounds. |
+| `docs/supply-chain.mdx` | The normative supply-chain model, budgets, and `chronos doctor --supply-chain`. |
 | `scripts` | Bootstrap, phase gate runner, supply-chain policy, doctor gate. |
 | `bench` | The Phase 0 measurement harness, retained as reproducible evidence. |
 | `tests` | Cross-package integration, crash, security, and conformance suites. |
@@ -211,7 +212,7 @@ State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe`
 - [Roadmap](roadmap.md) — the full design, including the rejected alternatives.
 - [ADRs](docs/adr/README.md) — why each locked decision was made.
 - [Phase 0 report](docs/phase0/REPORT.md) — the measurements and the GO verdict.
-- [Supply-chain model](docs/adr/0025-supply-chain-model.md) — why installs execute nothing.
+- [Supply-chain model](docs/supply-chain.mdx) — why installs execute nothing, the budgets, and how to verify a checkout.
 - [Security policy](SECURITY.md) — private disclosure, 72-hour acknowledgement, supported versions.
 
 ## Contributing

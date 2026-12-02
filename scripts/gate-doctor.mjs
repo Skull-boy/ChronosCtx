@@ -10,7 +10,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
@@ -26,6 +26,54 @@ if (!existsSync(CLI)) {
 
 const home = mkdtempSync(join(tmpdir(), "chronos-doctor-gate-"));
 const env = { ...process.env, CHRONOS_HOME: home };
+const baseline = JSON.parse(
+  readFileSync(join(ROOT, "docs", "supply-chain", "baseline.json"), "utf8"),
+);
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+function supplyChainContract(report) {
+  const chain = report.supply_chain;
+  if (typeof chain !== "object" || chain === null) {
+    return { ok: false, reason: "doctor --supply-chain emitted no supply_chain object" };
+  }
+  const counts = chain.counts ?? {};
+  const budget = chain.budget ?? {};
+  const provenance = chain.provenance ?? {};
+  const failures = [];
+
+  if (chain.available !== true) failures.push("supply-chain script unavailable");
+  if (chain.result !== "PASS" || chain.ok !== true)
+    failures.push("supply-chain result is not PASS");
+  if (!HEX64.test(chain.lockfile_hash ?? "")) failures.push("lockfile_hash is not a sha256");
+  if (!HEX64.test(chain.dependency_digest ?? ""))
+    failures.push("dependency_digest is not a sha256");
+  if (!(counts.install_tree_packages >= 1)) failures.push("install tree is empty");
+  if (!(counts.build_tree_packages >= 1)) failures.push("build tree is empty");
+  if (counts.lifecycle_scripts !== baseline.buildTreeLifecyclePackages) {
+    failures.push(
+      `lifecycle ratchet is ${counts.lifecycle_scripts}, baseline is ${baseline.buildTreeLifecyclePackages}`,
+    );
+  }
+  if (budget.verdict !== "pass") failures.push("direct-runtime budget did not pass");
+  if (budget.direct_runtime > baseline.directRuntimeBudget) {
+    failures.push("direct runtime exceeds the ADR-0025 budget");
+  }
+  if (!["checked", "skipped", "failed"].includes(provenance.status)) {
+    failures.push(`unknown provenance status ${String(provenance.status)}`);
+  }
+
+  return {
+    ok: failures.length === 0,
+    reason: failures.join("; "),
+    counts,
+    budget,
+    provenance: provenance.status,
+    result: chain.result,
+    lockfile_hash: chain.lockfile_hash,
+    dependency_digest: chain.dependency_digest,
+  };
+}
 
 function run(args) {
   return spawnSync(process.execPath, [CLI, ...args], {
@@ -49,7 +97,13 @@ try {
 
   const checks = Array.isArray(report.checks) ? report.checks : [];
   const failed = checks.filter((check) => check.ok !== true);
-  const ok = report.ok === true && doctor.status === 0 && checks.length >= 5 && failed.length === 0;
+  const clean =
+    report.ok === true && doctor.status === 0 && checks.length >= 5 && failed.length === 0;
+
+  const chainRun = run(["doctor", "--supply-chain", "--json"]);
+  const chainReport = JSON.parse(chainRun.stdout ?? "{}");
+  const chain = supplyChainContract(chainReport);
+  const ok = clean && chain.ok && chainRun.status === 0;
 
   process.stdout.write(
     `${JSON.stringify(
@@ -58,6 +112,17 @@ try {
         home_was_clean: true,
         checks: checks.map((check) => ({ name: check.name, ok: check.ok, detail: check.detail })),
         exit_code: doctor.status,
+        supply_chain: {
+          ok: chain.ok,
+          reason: chain.reason || null,
+          result: chain.result ?? null,
+          lockfile_hash: chain.lockfile_hash ?? null,
+          dependency_digest: chain.dependency_digest ?? null,
+          counts: chain.counts ?? null,
+          budget: chain.budget ?? null,
+          provenance: chain.provenance ?? null,
+          exit_code: chainRun.status,
+        },
       },
       null,
       2,
@@ -65,7 +130,9 @@ try {
   );
 
   if (!ok) {
-    process.stderr.write(`gate 1.16: ${failed.length} check(s) failed\n`);
+    if (!clean) process.stderr.write(`gate 1.16: ${failed.length} check(s) failed\n`);
+    if (!chain.ok)
+      process.stderr.write(`gate 1.16: supply chain contract failed: ${chain.reason}\n`);
   }
   exitCode = ok ? 0 : 1;
 } catch (error) {

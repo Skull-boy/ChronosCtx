@@ -2257,7 +2257,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [ ] Integration suite: 80+ tests across storage, gate, freshness, pager, capsule, snapshots, daemon.
 - [x] Coverage ≥ 85% statements in `core-engine` and `shared-types`.
 - [ ] `docs/concepts/epistemics.mdx`, `docs/concepts/freshness.mdx`, `docs/reference/http-api.mdx` generated from zod.
-- [ ] `docs/supply-chain.mdx` published from §3.5, plus `chronos doctor --supply-chain --json` returning digest, lockfile hash, tree counts, script count, provenance status.
+- [x] `docs/supply-chain.mdx` published from §3.5, plus `chronos doctor --supply-chain --json` returning digest, lockfile hash, tree counts, script count, provenance status (gate 1.16 asserts the contract).
 - [x] Release dry-run: `scripts/build-release.mjs --dry-run` produces a signed, SBOM-attested artifact that installs with **1 package, 0 transitive, 0 scripts** (gate 1.17). The local signature is an Ed25519 dry-run signature, not a release attestation; CI replaces it with Cosign keyless provenance.
 
 ---
