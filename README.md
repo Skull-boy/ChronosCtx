@@ -194,6 +194,7 @@ State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe`
 | `docs/adr` | Architecture decisions and the alternatives each one rejected. |
 | `docs/phase0` | The feasibility report, method, and confounds. |
 | `docs/supply-chain.mdx` | The normative supply-chain model, budgets, and `chronos doctor --supply-chain`. |
+| `docs/security/threat-model.md` | Assets, trust boundaries, attacker model, controls and residual risks. |
 | `scripts` | Bootstrap, phase gate runner, supply-chain policy, doctor gate. |
 | `bench` | The Phase 0 measurement harness, retained as reproducible evidence. |
 | `tests` | Cross-package integration, crash, security, and conformance suites. |
@@ -214,6 +215,7 @@ State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe`
 - [Phase 0 report](docs/phase0/REPORT.md) — the measurements and the GO verdict.
 - [Supply-chain model](docs/supply-chain.mdx) — why installs execute nothing, the budgets, and how to verify a checkout.
 - [Security policy](SECURITY.md) — private disclosure, 72-hour acknowledgement, supported versions.
+- [Threat model](docs/security/threat-model.md) — assets, trust boundaries, controls and residual risks.
 
 ## Contributing
 

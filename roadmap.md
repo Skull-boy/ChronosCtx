@@ -2250,7 +2250,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [x] Per-user port allocation 4870–4899 with `run/daemon.json` discovery; `PORT_RANGE_EXHAUSTED` with owning PIDs; 4872 reserved.
 - [x] Filesystem probe: refuse network/synced drives (`UNSAFE_FILESYSTEM`) for `CHRONOS_HOME`, object store, and workspace.
 - [x] `chronos daemon start|stop|status|logs` and expanded `chronos doctor` (DB integrity, pragmas, schema, disk space, git presence, port collisions, filesystem type, daemon state/lock consistency; `--supply-chain` projects `scripts/check-supply-chain.mjs`).
-- [ ] `docs/security/threat-model.md` v1: loopback-only default, DNS rebinding (`Host`/`Origin`), token theft/scoping, path traversal, prompt injection via captured content, synced-drive corruption, extension permission surface. Reviewed again in Phase 6.6 with the graph mutation model.
+- [x] `docs/security/threat-model.md` v1: loopback-only default, DNS rebinding (`Host`/`Origin`), token theft/scoping, path traversal, prompt injection via captured content, synced-drive corruption, extension permission surface. Reviewed again in Phase 6.6 with the graph mutation model.
 
 #### 1.10 Phase 1 exit artifacts
 - [ ] `examples/toy-api` seed: 40 nodes, 3 branches worth of history, 5 constraints, 1 aborted timeline, 6 edges.
