@@ -2176,7 +2176,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 #### 1.0 Foundation
 - [x] Initialize pnpm workspace, Turborepo, `tsconfig.base.json`, Biome, vitest, changesets; pin `packageManager` **with its sha512 hash**; commit `.npmrc` per §3.5.2; set `pnpm.onlyBuiltDependencies: []`.
 - [x] Write the Phase 1 ADRs: 0001–0009 (daemon-first, SQLite/libSQL, ULID, shadow-repo-isolated, epistemic demotion, 7+1 tools, project-global versions, tree-bound freshness, capsule format), 0013–0018 (the D1–D6 schema decisions), and 0025 (supply-chain model, including the Phase 0 swap decisions). Each ADR records the rejected alternatives from §7.
-- [ ] CI matrix (ubuntu/macos/windows × Node 22/24): install → typecheck → lint → build → unit → integration, plus `supply-chain.yml` (osv-scanner, dependency-review, `check-supply-chain.mjs`).
+- [x] CI matrix (ubuntu/macos/windows × Node 22/24): install → typecheck → lint → build → unit → integration, plus `supply-chain.yml` (osv-scanner, dependency-review, `check-supply-chain.mjs`).
 - [x] `scripts/verify-phase.mjs` skeleton with `--phase=<n> --json` and a nonzero exit on failure.
 - [x] `scripts/bootstrap.mjs` (`corepack enable && pnpm i && pnpm build`) documented in README.
 - [x] `scripts/check-supply-chain.mjs` implementing the six rules in §3.5.3, wired as a required check.
