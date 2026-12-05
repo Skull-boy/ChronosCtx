@@ -13,6 +13,6 @@
   },
   "devDependencies": {
     "js-tiktoken": "1.0.21",
-    "jsdom": "29.1.1"
+    "jsdom": "31.0.1"
   }
 }
