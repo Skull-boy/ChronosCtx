@@ -122,7 +122,7 @@ node scripts/verify-phase.mjs --phase 1    # 18/18 today
 node scripts/verify-phase.mjs --list
 ```
 
-351 unit and property tests currently pass, including 10,000 randomized commit sequences with zero unevidenced verified heads, 1,000 randomized fork/commit interleavings, 200-checkpoint dedupe, 5,000 generated freshness histories, a measured 300-node boot index, byte-identical capsule renders, eight Host/Origin rejection cases, the network/synced-drive probe, 28 negative-constraint cases covering branch-inclusive dedupe, evidence-gated severity, and attributed promotion, 29 dispatcher/route tests covering the shared zod contract, all Phase-1 HTTP tools, and the generated OpenAPI document, 8 IPC tests covering framing, ordering, concurrency, oversized frames, and socket cleanup, and 4 doctor tests covering a clean home, stale discovery state, port collisions, and consistent daemon state.
+358 unit and property tests currently pass, including 10,000 randomized commit sequences with zero unevidenced verified heads, 1,000 randomized fork/commit interleavings, 200-checkpoint dedupe, 5,000 generated freshness histories, a measured 300-node boot index, byte-identical capsule renders, eight Host/Origin rejection cases, the network/synced-drive probe, 28 negative-constraint cases covering branch-inclusive dedupe, evidence-gated severity, and attributed promotion, 29 dispatcher/route tests covering the shared zod contract, all Phase-1 HTTP tools, and the generated OpenAPI document, 8 IPC tests covering framing, ordering, concurrency, oversized frames, and socket cleanup, 4 doctor tests covering a clean home, stale discovery state, port collisions, and consistent daemon state, and 7 toy-api seed tests covering the 40-node/3-branch shape, the aborted timeline, the evidence-backed blocking constraint, six edge relations, and determinism across two fresh homes.
 
 ## Quickstart
 
@@ -195,6 +195,7 @@ State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe`
 | `docs/phase0` | The feasibility report, method, and confounds. |
 | `docs/supply-chain.mdx` | The normative supply-chain model, budgets, and `chronos doctor --supply-chain`. |
 | `docs/security/threat-model.md` | Assets, trust boundaries, attacker model, controls and residual risks. |
+| `examples/toy-api` | Deterministic 40-node fixture used by the integration suite. |
 | `scripts` | Bootstrap, phase gate runner, supply-chain policy, doctor gate. |
 | `bench` | The Phase 0 measurement harness, retained as reproducible evidence. |
 | `tests` | Cross-package integration, crash, security, and conformance suites. |

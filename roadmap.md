@@ -2253,7 +2253,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [x] `docs/security/threat-model.md` v1: loopback-only default, DNS rebinding (`Host`/`Origin`), token theft/scoping, path traversal, prompt injection via captured content, synced-drive corruption, extension permission surface. Reviewed again in Phase 6.6 with the graph mutation model.
 
 #### 1.10 Phase 1 exit artifacts
-- [ ] `examples/toy-api` seed: 40 nodes, 3 branches worth of history, 5 constraints, 1 aborted timeline, 6 edges.
+- [x] `examples/toy-api` seed: 40 nodes, 3 branches worth of history, 5 constraints, 1 aborted timeline, 6 edges.
 - [ ] Integration suite: 80+ tests across storage, gate, freshness, pager, capsule, snapshots, daemon.
 - [x] Coverage ≥ 85% statements in `core-engine` and `shared-types`.
 - [ ] `docs/concepts/epistemics.mdx`, `docs/concepts/freshness.mdx`, `docs/reference/http-api.mdx` generated from zod.
