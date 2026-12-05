@@ -1,0 +1,7 @@
+# Default owner for everything in the repo.
+*            @Skull-boy
+
+# Review these changes with the same care as the code they protect.
+/.github/    @Skull-boy
+/scripts/    @Skull-boy
+/SECURITY.md @Skull-boy

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refuse commits made directly on main. Every change lands through a pull
+# request so the required checks and the ruleset have something to gate.
+branch=$(git branch --show-current)
+if [ "$branch" = "main" ]; then
+  echo "✗ Committing on main is blocked." >&2
+  echo "  git switch -c feat/<topic>   then commit." >&2
+  exit 1
+fi

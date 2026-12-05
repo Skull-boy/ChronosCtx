@@ -76,6 +76,10 @@ if (globalEnable.status === 0) {
 run("corepack", ["pnpm", "install", "--frozen-lockfile"]);
 run("corepack", ["pnpm", "build"]);
 
+// Refuse commits and pushes on main; every change lands through a pull request.
+// Hooks are not cloned, so configure them here and document the manual step.
+run("git", ["config", "core.hooksPath", ".githooks"]);
+
 process.stdout.write("\nbootstrap complete\n");
 process.stdout.write("  next: corepack pnpm test\n");
 process.stdout.write("        node scripts/verify-phase.mjs --phase 1\n");

@@ -54,3 +54,16 @@ jobs:
 
       - name: Migration and schema parity (gate 1.1)
         run: node scripts/verify-phase.mjs --phase 1 --only 1.1
+
+  # Single required check for branch protection. Listing the six matrix jobs
+  # directly would break every time the matrix changes.
+  ci-ok:
+    name: ci-ok
+    needs: [verify]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every verify job to pass
+        run: |
+          echo "verify: ${{ needs.verify.result }}"
+          test "${{ needs.verify.result }}" = "success"
