@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   policy:
-    name: tree policy (§3.5.3)
+    name: tree-policy
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -64,3 +64,19 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: moderate
+
+  # Defence in depth for patterns GitHub's secret scanning does not cover.
+  # Push protection only inspects new pushes; this scans the history too.
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan history for secrets
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

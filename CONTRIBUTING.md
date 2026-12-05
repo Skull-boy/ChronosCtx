@@ -31,6 +31,16 @@ export PATH="$PWD/.tools/bin:$PATH"   # PowerShell: $env:PATH = "$PWD\.tools\bin
 
 Alternatively, `node scripts/bootstrap.mjs` performs the install and build and reports what it skipped.
 
+### Branch-only workflow
+
+`main` is protected: every change lands through a pull request, and direct pushes are rejected. After cloning, point git at the repository hooks once:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+`bootstrap` does this for you. The `pre-commit` hook refuses commits made on `main`, and `pre-push` refuses `git push origin main`, so the mistake is caught locally rather than by the server.
+
 ## Repository layout
 
 | Path | What lives there |

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuse direct pushes to main. The server-side ruleset is the real guard;
+# this fails fast and with a useful message before the round trip.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "✗ Direct push to main is blocked. Open a pull request instead:" >&2
+    echo "    git switch -c feat/<topic>" >&2
+    echo "    git push -u origin feat/<topic>" >&2
+    exit 1
+  fi
+done
+exit 0
