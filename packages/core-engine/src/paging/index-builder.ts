@@ -76,7 +76,10 @@ export function buildIndex(heads: readonly HeadSummary[], options: IndexOptions 
   }
 
   if (mode === "flat") {
-    const sorted = [...heads].map((head) => head.path).sort();
+    const sorted = heads
+      .filter((head) => head.status !== "deprecated")
+      .map((head) => head.path)
+      .sort();
     const maxPaths = options.maxPaths ?? 24;
     return {
       mode,
