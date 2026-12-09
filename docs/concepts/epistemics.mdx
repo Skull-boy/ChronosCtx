@@ -1,0 +1,70 @@
+# Epistemic status
+
+**Every payload the daemon renders carries a status. A guess cannot be rendered as plain truth, and trust expires when the code it was proved against changes.**
+
+A context store that treats every stored sentence as equally true is worse than a transcript, because it launders a guess into a fact. The product claim is narrower and testable: `status` has exactly one writer, promotion is tied to evidence, and demotion is automatic on any text change. The decision is recorded in [ADR-0005](../adr/0005-epistemic-gate.md).
+
+## The three states
+
+| Status | Meaning | Produced by | Rendered as |
+| --- | --- | --- | --- |
+| `unverified` | Stored content with no promoting evidence. This is the default for a new commit. | Any commit that does not request `verified`; a verified node after any text change; imports and captures | `<<<UNVERIFIED path@version — hypotheses only>>>` |
+| `verified` | A promoting verification event was supplied at commit time and accepted by the gate. Trust can still be `stale`; status and freshness are different axes. | `context_commit` with `status=verified` and a valid `verification_event_id` | A header with `verified` and a mandatory freshness marker; stale or unknown freshness adds a wrapper |
+| `deprecated` | Deliberately retired, kept for reference and history. | `context_commit` with `status=deprecated` | `<<<DEPRECATED path@version — retired, kept for reference>>>` |
+
+There is no `partially_verified`, `trusted`, numeric confidence, or per-field status on a committed node. The database constrains `status` to these three values on both `node_versions` and `state_nodes`.
+
+## One writer
+
+`decideStatus` in [`epistemic/gate.ts`](../../packages/core-engine/src/epistemic/gate.ts) is the only function that chooses a status. The commit service reads the previous head and the evidence row, calls the gate, and writes the value it is given. Routes, CLI commands and test helpers do not compute status on their own. Keeping the decision pure makes it testable without a database: every rule is a function of the requested status, the previous version, the new content hash, the authenticated surface and the evidence.
+
+## Promotion requires evidence
+
+A request for `status=verified` is rejected unless all of the following hold:
+
+1. **The authenticated surface is not a web chat surface.** The daemon rejects `gemini-web`, `chatgpt-web`, `claude-web` and `qwen-web` before looking at the evidence. This is checked against the transport identity, not a request field, so a forged `surface` in the body cannot help. The rejection is `EVIDENCE_REQUIRED` with a hint to use evidence or commit as unverified.
+2. **A verification event is supplied.** `verification_event_id` must resolve to an event in the same project. Missing evidence is `EVIDENCE_REQUIRED`.
+3. **The event kind can promote.** Only `test_pass`, `build_pass`, `typecheck_pass` and `user_approval` promote. `lint_pass`, `import_trust` and `override` are recorded kinds but cannot promote a node.
+4. **The command succeeded.** An event whose `exit_code` is present and non-zero is refused. A null exit code is allowed for an approval that has no command.
+5. **The evidence is not older than the content change.** If the content changed and the evidence was created at or before the previous version, the result is `EVIDENCE_STALE` unless a policy caller sets an internal override. The HTTP tool surface has no field that maps to that override. The point is that a check run before the edit cannot prove the edit.
+
+On success the new version stores the evidence id and the event's `tree_hash`. The tree is what makes the proof expire correctly; see [Freshness](./freshness.mdx).
+
+### What evidence is
+
+A verification event records, at minimum, the project, the event kind, the exit code, the creation time, the tree hash it ran against, and the covered paths its command exercised. The daemon caps a stored log excerpt at 2 KB. Events are internal records: Phase 1 does not expose a tool that fabricates one from model input, and tests insert them through the repository.
+
+## Demotion is automatic
+
+`contentHash` is `sha256("chronos-content-v1\n" + title + "\n" + summary + "\n" + content)`. A title, summary or body edit therefore produces a different hash, and the gate demotes a previously verified head to `unverified`, clears its verification event, and reports `demoted: true` in the commit result. This is deliberate: a verified sentence with an edited claim is a new claim.
+
+The one inheritance rule is a re-commit of byte-identical text. If the previous head is `verified` and the new hash matches, the new version inherits the previous evidence and tree hash. If a verified head has no verification event, the gate fails with `INTERNAL` rather than inheriting unprovable trust.
+
+`deprecated` is explicit and directional: a commit that requests it stores `deprecated` and clears the evidence fields. The old versions remain in the immutable `node_versions` ledger, so deprecation changes what readers see, not what history says.
+
+## Status and freshness are different axes
+
+`verified` answers "was this proved?"; freshness answers "does the proof still cover the current tree?". A node can be `verified` and `stale` at the same time. The status is not rewritten when the workspace changes; the reader is told the verification tree differs and can decide whether to re-run the check. A non-verified node never renders as `fresh`.
+
+The rules for computing freshness, the covered-path semantics and the exact markers are in [Freshness](./freshness.mdx).
+
+## How the labels reach a model
+
+The renderer, not the model, decides the delimiter:
+
+- Page-in emits a header of the form `## path@vN · status · freshness-marker`. `unverified`, `deprecated`, stale and unknown content are additionally wrapped in daemon-generated delimiters. Fresh verified content is not wrapped, but it still carries the header marker.
+- Capsules put verified nodes in a `VERIFIED (trust)` section with their freshness marker, unverified nodes in a hypotheses section, and count deprecated nodes as dropped. The rendered text contains no timestamp-like field, so the output is byte-stable.
+- No tool argument can suppress a marker. A body that contains a lookalike string is still data; the stored `status` and `source_surface` are authoritative.
+
+## Negative constraints use the same posture
+
+Failed approaches live in a separate ledger, not as negative nodes. Severity is evidence-bound: a `test_failure` or `build_failure` is `blocking` only with a non-zero exit code; `user_reported` and `incident` need an evidence object; agent-reported constraints stay `caution` until an attributed promotion. A web surface cannot create a blocking constraint. Dedupe is by normalised approach, branch and node, so a retry loop increments an occurrence counter instead of growing the table.
+
+## Invariants and where they are tested
+
+- Gate 1.2 runs 10,000 randomized commit sequences and asserts zero unevidenced verified heads.
+- Gate 1.3 asserts 12/12 web-surface promotion attempts are rejected.
+- `services/commit.test.ts` covers evidence inheritance, stale evidence, demotion on each text field, renames and optimistic concurrency.
+- `services/constraints.test.ts` covers evidence-gated severity, branch-inclusive dedupe and attributed promotion.
+
+The HTTP request fields for these operations are generated from zod in the [HTTP API reference](../reference/http-api.mdx).
