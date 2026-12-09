@@ -40,7 +40,7 @@ function manifestVersion() {
 }
 
 function cell(value) {
-  return String(value).replace(/\|/gu, "\\|").replace(/\s+/gu, " ").trim();
+  return String(value).replace(/\\/gu, "\\\\").replace(/\|/gu, "\\|").replace(/\s+/gu, " ").trim();
 }
 
 function typeLabel(schema) {
