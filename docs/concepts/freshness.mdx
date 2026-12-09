@@ -1,0 +1,100 @@
+# Freshness
+
+**A verification is a claim about a tree, not a permanent property of text.** The daemon stores the status, but it computes freshness for the response that renders it.
+
+## Why a stored boolean is not enough
+
+The same reasoning node can be correct when it is written and wrong after the next code change. A `verified` flag set once would keep rendering after the code it was proved against has moved. Phase 0 showed the failure mode directly: a test name and a passing run are not the same as a claim about the current workspace. The decision is recorded in [ADR-0014](../adr/0014-tree-bound-freshness.md).
+
+Freshness therefore has three inputs:
+
+| Input | Where it comes from |
+| --- | --- |
+| Evidence tree | A map of workspace-relative path to content hash, identified by the `tree_hash` stored on the verification event. In Phase 1 the caller supplies it; Phase 2's shadow repository produces it. |
+| Current tree | The workspace tree at read time. `null` means no workspace is attached. |
+| Covered paths | The paths the verification command exercised, stored on the verification event. A covered path covers itself and every descendant. |
+
+A tree is a `Map<path, contentHash>`. The diff is ordered and includes added, removed and modified paths. The comparison is deliberately independent of how the tree map was produced.
+
+## The decision
+
+```
+fresh   ⇔ no path in diff(evidenceTree, currentTree) is covered
+stale   ⇔ at least one changed path is covered
+unknown ⇔ no evidence tree, no current tree, or no covered paths
+```
+
+Two details matter:
+
+- **Coverage is prefix-based.** A covered path `api` covers `api/routes.ts` and `api/v2/spec`. It does not cover `apis` or `docs/api`. An empty covered path is ignored; a verification that recorded no covered paths is `unknown`, never `fresh`.
+- **The diff is the evidence-to-current diff.** A path that changed before the verification ran is already part of the evidence tree, so it does not make the node stale. Only changes after the evidence tree do.
+
+A non-verified node never reports `fresh`: `nodeFreshness` returns `unknown` with a reason such as `node is not verified` or `node is deprecated`. That keeps the reader contract simple: only a verified node can carry a fresh claim.
+
+## Computed at read time, never stored
+
+`node_versions.status` and `node_versions.verified_tree_hash` are stored. Freshness is not a column. Page-in and the capsule both call [`nodeFreshness`](../../packages/core-engine/src/epistemic/freshness.ts) with the same inputs, so they cannot disagree about the same node. If the workspace or the evidence snapshot is unavailable, the answer is `unknown` with a reason, not an optimistic guess.
+
+The reasons are stable strings, because they reach the model:
+
+| Result | Reason |
+| --- | --- |
+| `fresh` | `no covered path changed` |
+| `stale` | `tree changed in N covered path(s)` |
+| `unknown` | `no tree recorded with the evidence` |
+| `unknown` | `no workspace attached` |
+| `unknown` | `tree snapshot unavailable` |
+| `unknown` | `no covered paths recorded` |
+
+## The markers are mandatory
+
+The daemon emits one of:
+
+```text
+[fresh]
+[stale: tree changed in 3 covered paths]
+[unknown: no workspace attached]
+```
+
+Page-in adds a wrapper around stale and unknown content so the body itself cannot be mistaken for current truth:
+
+```text
+<<<STALE — verified against tree:abc123, current tree differs>>>
+...content...
+<<<END STALE>>>
+```
+
+Unverified and deprecated states take precedence over the freshness wrapper: an unverified node is wrapped as `<<<UNVERIFIED …>>>` and a deprecated node as `<<<DEPRECATED …>>>`. A fresh verified node is not wrapped, but its header still carries the status and `[fresh]`, and the JSON form carries `freshness` plus `freshness_reason`.
+
+Capsules use the same marker on every verified line (`[fresh]`, `[stale: …]`, `[unknown: …]`) and put unverified nodes in a `HYPOTHESES (validate before use)` section with `[unverified: …]`. The renderer never drops a marker to fit a budget; it drops whole lines at the tail and reports `truncated` and `dropped` counts instead.
+
+## Worked examples
+
+Assume the event was recorded against `{ "api/spec": "a", "docs/readme": "b" }` with covered paths `["api"]`.
+
+| Current tree | Result | Why |
+| --- | --- | --- |
+| `{ "api/spec": "a", "docs/readme": "b" }` | `fresh` | No path changed. |
+| `{ "api/spec": "c", "docs/readme": "b" }` | `stale` | `api/spec` is covered and modified. |
+| `{ "api/spec": "a", "docs/readme": "z" }` | `fresh` | `docs/readme` changed, but it is not covered. |
+| `{ "api/spec": "a", "docs/readme": "b", "api/extra": "n" }` | `stale` | `api/extra` is newly added under the covered `api` directory. |
+| `{ "api/spec": "a" }` | `stale` | Removing a covered path is a change. |
+| `null` | `unknown` | No workspace is attached. |
+| Event with `coveredPaths: []` | `unknown` | There is nothing the proof can cover. |
+
+This is why a verification should name the files or directories it actually exercised. A broad `["."]` makes almost any change stale; an empty list makes the result permanently unknown.
+
+## What freshness does not do
+
+- It does not demote a node. A `verified` node stays verified; the reader sees `stale` and can decide to re-run the check.
+- It does not rewrite history or mutate the version row.
+- It is not affected by truncation, aliases or checkpoint selection. Those change what is rendered, not whether the proof still covers the tree.
+- It does not make an unverified node trustworthy. Unverified nodes are `unknown` by construction.
+
+## Where it is tested
+
+- Gate 1.8 runs 5,000 generated histories and asserts zero false-`fresh` nodes and 100% flagging of nodes whose covered paths changed.
+- `epistemic/freshness.test.ts` covers diffing, prefix coverage, empty paths and marker rendering.
+- `tests/integration/freshness.test.ts` drives the real database: unknown without a workspace, unknown without an evidence tree, fresh when only uncovered paths change, stale on covered descendants, and the same answer from page-in and the capsule.
+
+The request fields that carry budgets and paths are generated from zod in the [HTTP API reference](../reference/http-api.mdx).

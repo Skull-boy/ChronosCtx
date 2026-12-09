@@ -19,6 +19,8 @@
     "chronos": "node packages/cli/dist/index.js",
     "verify:phase": "node scripts/verify-phase.mjs",
     "check:supply-chain": "node scripts/check-supply-chain.mjs",
+    "docs:http": "node scripts/gen-http-api.mjs",
+    "docs:http:check": "node scripts/gen-http-api.mjs --check",
     "changeset": "changeset",
     "bench:tokens": "node bench/tokens.mjs",
     "bench:checkpoint": "node bench/checkpoint.mjs --files 2000",

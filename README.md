@@ -187,7 +187,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 ### Test suite
 
-462 tests currently pass, including:
+465 tests currently pass, including:
 
 - 10,000 randomized commit sequences with zero unevidenced verified heads
 - 1,000 randomized fork/commit interleavings and 200-checkpoint dedupe
@@ -200,6 +200,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 - 4 doctor tests: clean home, stale discovery state, port collisions, consistent daemon state
 - 7 toy-api seed tests: 40-node/3-branch shape, aborted timeline, evidence-backed blocking constraint, six edge relations, determinism across fresh homes
 - 104 cross-package integration tests: storage, epistemic gate, tree-bound freshness, pager, capsules, snapshots, checkpoints, and the loopback daemon end to end
+- 3 documentation drift tests: the generated HTTP reference matches the zod schemas, every tool is present, and no generation timestamp leaks
 
 ## Security posture
 
@@ -228,6 +229,8 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 | `packages/cli` | The `chronos` command surface. |
 | `docs/adr` | Architecture decisions and the alternatives each one rejected. |
 | `docs/phase0` | The feasibility report, method, and confounds. |
+| `docs/concepts` | Epistemic status and tree-bound freshness, explained against the implementation. |
+| `docs/reference/http-api.mdx` | HTTP API reference generated from the zod schemas; drift fails a test. |
 | `docs/supply-chain.mdx` | The normative supply-chain model, budgets, and `chronos doctor --supply-chain`. |
 | `docs/security/threat-model.md` | Assets, trust boundaries, attacker model, controls and residual risks. |
 | `examples/toy-api` | Deterministic 40-node fixture used by the integration suite. |
@@ -239,6 +242,9 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 - [Roadmap](roadmap.md) — the full design, including the rejected alternatives.
 - [ADRs](docs/adr/README.md) — why each locked decision was made.
+- [Epistemic status](docs/concepts/epistemics.mdx) — three states, evidence-only promotion, and automatic demotion.
+- [Freshness](docs/concepts/freshness.mdx) — why verification is bound to a tree and computed at read time.
+- [HTTP API reference](docs/reference/http-api.mdx) — generated from the daemon's zod schemas.
 - [Phase 0 report](docs/phase0/REPORT.md) — the measurements and the GO verdict.
 - [Supply-chain model](docs/supply-chain.mdx) — why installs execute nothing, the budgets, and how to verify a checkout.
 - [Security policy](SECURITY.md) — private disclosure, 72-hour acknowledgement, supported versions.
