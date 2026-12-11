@@ -16,8 +16,8 @@ function git(cwd: string, args: string[]): void {
 }
 
 beforeEach(async () => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), "chronos-shadow-home-")));
-  workspace = realpathSync(mkdtempSync(join(tmpdir(), "chronos-shadow-ws-")));
+  home = realpathSync.native(mkdtempSync(join(tmpdir(), "chronos-shadow-home-")));
+  workspace = realpathSync.native(mkdtempSync(join(tmpdir(), "chronos-shadow-ws-")));
   git(workspace, ["init", "--quiet"]);
   engine = await openEngine({ home });
 });

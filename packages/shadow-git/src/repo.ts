@@ -15,11 +15,10 @@ import { gitBaseEnvironment } from "./env.js";
 import {
   alternatesEligibility,
   assertRepositoryProbe,
-  defaultGitRunner,
-  type GitRunner,
   probeRepository,
   probeWorkspaceGit,
 } from "./probe.js";
+import { defaultGitRunner, type GitRunner } from "./runner.js";
 
 /**
  * Shadow repository bootstrap (roadmap §2.1, ADR-0004, §4.4.1–§4.4.2).

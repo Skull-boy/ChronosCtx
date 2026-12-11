@@ -164,14 +164,20 @@ export function parseMounts(text: string): MountEntry[] {
   return entries;
 }
 
+/** Drop trailing slashes without a backtracking-prone regex (CodeQL js/polynomial-redos). */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 1 && value.charCodeAt(end - 1) === 0x2f) end -= 1;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function normalizeTarget(path: string): string {
   const slashed = path.replace(/\\/gu, "/");
-  const resolved = posix.resolve(slashed);
-  return resolved.length > 1 ? resolved.replace(/\/+$/u, "") : resolved;
+  return stripTrailingSlashes(posix.resolve(slashed));
 }
 
 function isWithin(path: string, mountPoint: string): boolean {
-  const normalizedMount = mountPoint.length > 1 ? mountPoint.replace(/\/+$/u, "") : mountPoint;
+  const normalizedMount = stripTrailingSlashes(mountPoint);
   if (path === normalizedMount) return true;
   const prefix = normalizedMount === "/" ? "/" : `${normalizedMount}/`;
   return path.startsWith(prefix);
@@ -209,7 +215,7 @@ function syncedMarker(path: string, env: NodeJS.ProcessEnv): string | null {
   for (const key of candidates) {
     const value = env[key];
     if (value === undefined || value.trim().length === 0) continue;
-    const prefix = value.replace(/\\/gu, "/").replace(/\/+$/u, "").toLowerCase();
+    const prefix = stripTrailingSlashes(value.replace(/\\/gu, "/")).toLowerCase();
     if (prefix.length > 0 && (lower === prefix || lower.startsWith(`${prefix}/`))) return key;
   }
 

@@ -18,7 +18,7 @@ import { initShadowRepo, inspectShadowRepo, moveShadowRepo, shadowRepoLocation }
 const created: string[] = [];
 
 function tempDir(prefix = "chronos-shadow-repo-"): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
   created.push(dir);
   return dir;
 }

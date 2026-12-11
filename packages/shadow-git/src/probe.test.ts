@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { ChronosError } from "@chronos-ctx/shared-types";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -19,7 +19,7 @@ import {
 const created: string[] = [];
 
 function tempDir(prefix = "chronos-shadow-probe-"): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
   created.push(dir);
   return dir;
 }
@@ -114,9 +114,9 @@ describe("probeWorkspaceGit", () => {
 
     expect(info).toMatchObject({
       is_git: true,
-      worktree_root: "/ws",
-      git_dir: "/ws/.git",
-      git_common_dir: "/ws/.git",
+      worktree_root: resolve("/ws"),
+      git_dir: join(resolve("/ws"), ".git"),
+      git_common_dir: join(resolve("/ws"), ".git"),
       bare: false,
       object_format: "sha1",
     });

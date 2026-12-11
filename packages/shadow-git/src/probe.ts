@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -19,6 +18,9 @@ import {
   probeFilesystem,
   probeWritableDirectory,
 } from "./filesystem.js";
+import { defaultGitRunner, type GitCommandResult, type GitRunner } from "./runner.js";
+
+export type { GitCommandResult, GitRunner, GitRunOptions } from "./runner.js";
 
 /**
  * Repository and capability probe (roadmap §2.1, ADR-0004).
@@ -40,36 +42,6 @@ export interface GitVersion {
   raw: string;
   ok: boolean;
 }
-
-export interface GitCommandResult {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-  error: string | null;
-}
-
-export interface GitRunOptions {
-  cwd?: string;
-  env?: NodeJS.ProcessEnv;
-}
-
-export type GitRunner = (args: string[], options?: GitRunOptions) => GitCommandResult;
-
-export const defaultGitRunner: GitRunner = (args, options = {}) => {
-  const result = spawnSync("git", args, {
-    encoding: "utf8",
-    timeout: 10_000,
-    windowsHide: true,
-    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-    ...(options.env === undefined ? {} : { env: options.env }),
-  });
-  return {
-    status: result.status,
-    stdout: typeof result.stdout === "string" ? result.stdout : "",
-    stderr: typeof result.stderr === "string" ? result.stderr : "",
-    error: result.error === undefined ? null : result.error.message,
-  };
-};
 
 export function parseGitVersion(output: string): GitVersion | null {
   const match = /git version (\d+)\.(\d+)(?:\.(\d+))?/u.exec(output);
@@ -445,7 +417,9 @@ export interface RepositoryProbe {
 function canonical(path: string): string {
   const resolved = resolve(path);
   try {
-    return realpathSync(resolved);
+    // `native` expands Windows 8.3 names, matching what git reports for
+    // `--show-toplevel`; the JS implementation keeps the caller's spelling.
+    return realpathSync.native(resolved);
   } catch {
     return resolved;
   }
