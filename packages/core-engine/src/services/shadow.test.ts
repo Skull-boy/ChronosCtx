@@ -25,7 +25,11 @@ beforeEach(async () => {
 afterEach(() => {
   engine.close();
   for (const dir of [home, workspace]) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch {
+      // Windows can hold a WAL handle briefly after the engine closes.
+    }
   }
 });
 
