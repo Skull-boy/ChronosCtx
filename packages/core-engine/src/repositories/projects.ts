@@ -107,6 +107,22 @@ export async function listProjects(sql: Sql, includeDeleted = false): Promise<Pr
   return result.rows.map(toProject);
 }
 
+/** Change the object-store mode after a successful, policy-checked relink. */
+export async function setObjectStore(
+  sql: Sql,
+  projectId: string,
+  objectStore: ObjectStore,
+  now: number,
+): Promise<void> {
+  const result = await sql.execute({
+    sql: "UPDATE projects SET object_store = ?, updated_at = ?, rev = rev + 1 WHERE id = ?",
+    args: [objectStore, now, projectId],
+  });
+  if (result.rowsAffected === 0) {
+    throw new ChronosError("PROJECT_NOT_FOUND", `project ${projectId} does not exist`);
+  }
+}
+
 /** UI preference only; never a source of truth for history (ADR-0016). */
 export async function setActiveBranch(
   sql: Sql,

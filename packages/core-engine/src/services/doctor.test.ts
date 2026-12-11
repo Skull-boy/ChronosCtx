@@ -55,8 +55,10 @@ describe("doctor checks", () => {
         "disk_space",
         "git",
         "filesystem",
+        "windows_defender",
         "ports",
         "daemon_state",
+        "shadow_repositories",
       ]),
     );
     for (const check of checks) {

@@ -126,8 +126,9 @@ State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe`
 | Shared tool dispatcher, Phase-1 HTTP routes, OpenAPI 3.1 | ✅ |
 | IPC transport (unix socket / named pipe) + daemon lifecycle | ✅ |
 | Doctor: integrity, pragmas, disk, git, ports, fs, daemon state; supply-chain report | ✅ |
+| Shadow repository probe and bootstrap (dedicated `.git`, deterministic env, relink, repair) | ✅ |
 | Epistemic invariant under load, coverage gate, release dry-run | ✅ |
-| MCP surface, shadow git, rewind, forks | Phase 2 |
+| MCP surface, rewind, forks | Phase 2 |
 
 Phase 1 has **18 of 18 gates** implemented. The gate runner is authoritative, and pending gates fail the run on purpose:
 
@@ -177,8 +178,9 @@ Phase 0 built one rig per question and ran it on two hosts. These are the number
 | Loopback guard | **8/8** Host/Origin rejection cases; exact CORS origin, never `*` |
 | Bearer tokens | scrypt-hashed at rest, scoped `read < write < admin`, expiring, revocable |
 | Filesystem probe | network and synced drives refused with `UNSAFE_FILESYSTEM` |
+| Shadow repository bootstrap | dedicated repo outside the user's `.git`; idempotent re-init; alternates only for sha1 on the same filesystem |
 | Verified-head invariant | **10,000** randomized commits, zero unevidenced verified heads |
-| Statement coverage | **88.3%** `core-engine`, **95.2%** `shared-types` (gate: 85%) |
+| Statement coverage | **87.6%** `core-engine`, **95.2%** `shared-types` (gate: 85%) |
 | Release dry-run | **1 package, 0 transitive, 0 lifecycle scripts**; SBOM emitted; signature verifies |
 
 **Reading the numbers.** Windows figures are host-bound: real-time scanning and per-process cost dominate them, so the harness publishes a spawn floor beside every series. The cache-adjusted paging figure is negative because prompt caching reverses the raw saving, and both are always reported together. The token figures are measured against the actual schemas and fixtures; the paging model is an 8-turn scenario documented in the method.
@@ -187,7 +189,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 ### Test suite
 
-465 tests currently pass, including:
+508 tests currently pass, including:
 
 - 10,000 randomized commit sequences with zero unevidenced verified heads
 - 1,000 randomized fork/commit interleavings and 200-checkpoint dedupe
@@ -197,6 +199,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 - 28 negative-constraint cases: branch-inclusive dedupe, evidence-gated severity, attributed promotion
 - 29 dispatcher/route tests over the shared zod contract, all Phase-1 HTTP tools, and the generated OpenAPI document
 - 8 IPC tests: framing, ordering, concurrency, oversized frames, socket cleanup
+- 47 shadow-git tests: git/worktree probe, deterministic environment, idempotent init, alternates eligibility, relink and repair against real git
 - 4 doctor tests: clean home, stale discovery state, port collisions, consistent daemon state
 - 7 toy-api seed tests: 40-node/3-branch shape, aborted timeline, evidence-backed blocking constraint, six edge relations, determinism across fresh homes
 - 104 cross-package integration tests: storage, epistemic gate, tree-bound freshness, pager, capsules, snapshots, checkpoints, and the loopback daemon end to end

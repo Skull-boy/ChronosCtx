@@ -13,6 +13,7 @@ import {
   listProjects,
   type Project,
 } from "../repositories/projects.js";
+import type { ShadowService } from "./shadow.js";
 
 export interface CreateProjectInput {
   slug: string;
@@ -44,11 +45,18 @@ export class ProjectService {
   private readonly db: Database;
   private readonly ids: IdGenerator;
   private readonly clock: Clock;
+  private readonly shadow: ShadowService | null;
 
-  public constructor(options: { db: Database; ids: IdGenerator; clock: Clock }) {
+  public constructor(options: {
+    db: Database;
+    ids: IdGenerator;
+    clock: Clock;
+    shadow?: ShadowService;
+  }) {
     this.db = options.db;
     this.ids = options.ids;
     this.clock = options.clock;
+    this.shadow = options.shadow ?? null;
   }
 
   /** Project plus its default branch exist together or not at all. */
@@ -56,37 +64,65 @@ export class ProjectService {
     const slug = requireSlug(input.slug, "slug");
     const branchName = requireSlug(input.defaultBranch ?? "main", "default_branch");
     const now = this.clock.now();
+    const projectId = this.ids.id("prj");
+    const objectStore = input.objectStore ?? "home";
+    const workspaceRoot = input.workspaceRoot ?? null;
 
-    return this.db.withTx(async (tx) => {
-      const existing = await getProjectBySlug(tx, slug);
-      if (existing !== null) {
-        throw new ChronosError("CONFLICT", `project slug "${slug}" already exists`, {
-          details: { project_id: existing.id },
+    // Check before touching the workspace so a duplicate slug cannot leave a
+    // shadow repository behind. The transaction repeats the check for races.
+    if ((await getProjectBySlug(this.db, slug)) !== null) {
+      throw new ChronosError("CONFLICT", `project slug "${slug}" already exists`);
+    }
+
+    let bootstrapped: ReturnType<ShadowService["bootstrap"]> | null = null;
+    if (workspaceRoot !== null && this.shadow !== null) {
+      bootstrapped = this.shadow.bootstrap({ projectId, workspace: workspaceRoot, objectStore });
+    }
+    const storedWorkspace = bootstrapped?.location.workspace ?? workspaceRoot;
+
+    try {
+      return await this.db.withTx(async (tx) => {
+        const existing = await getProjectBySlug(tx, slug);
+        if (existing !== null) {
+          throw new ChronosError("CONFLICT", `project slug "${slug}" already exists`, {
+            details: { project_id: existing.id },
+          });
+        }
+
+        const project = await createProject(tx, {
+          id: projectId,
+          slug,
+          name: input.name,
+          defaultBranch: branchName,
+          now,
+          workspaceRoot: storedWorkspace,
+          objectStore,
+          ...(input.indexMode === undefined ? {} : { indexMode: input.indexMode }),
+          ...(input.rootSummary === undefined ? {} : { rootSummary: input.rootSummary }),
+          ...(input.activeObjective === undefined
+            ? {}
+            : { activeObjective: input.activeObjective }),
+        });
+
+        const branch = await createBranch(tx, {
+          id: this.ids.id("brn"),
+          projectId: project.id,
+          name: branchName,
+          now,
+        });
+
+        return { project, branch };
+      });
+    } catch (error) {
+      if (bootstrapped?.created === true && this.shadow !== null) {
+        this.shadow.discard({
+          projectId,
+          workspace: workspaceRoot ?? bootstrapped.location.workspace,
+          objectStore,
         });
       }
-
-      const project = await createProject(tx, {
-        id: this.ids.id("prj"),
-        slug,
-        name: input.name,
-        defaultBranch: branchName,
-        now,
-        workspaceRoot: input.workspaceRoot ?? null,
-        ...(input.objectStore === undefined ? {} : { objectStore: input.objectStore }),
-        ...(input.indexMode === undefined ? {} : { indexMode: input.indexMode }),
-        ...(input.rootSummary === undefined ? {} : { rootSummary: input.rootSummary }),
-        ...(input.activeObjective === undefined ? {} : { activeObjective: input.activeObjective }),
-      });
-
-      const branch = await createBranch(tx, {
-        id: this.ids.id("brn"),
-        projectId: project.id,
-        name: branchName,
-        now,
-      });
-
-      return { project, branch };
-    });
+      throw error;
+    }
   }
 
   /** Logical fork: a branch row that shares the version sequence (D1). */

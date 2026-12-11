@@ -2267,10 +2267,10 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 *Deliverable: incremental checkpoint p95 ≤ 60 ms at 2k files (§4.4.3 watcher+manifest hot path, gated against the Phase 0 baseline), reconciliation ≤ 250 ms linux / ≤ 800 ms win32, atomic dual-state rewind with automatic dead-end injection, hypothesis forks, and `chronos watch`.*
 
 #### 2.1 Probe and repository bootstrap
-- [ ] `probe.ts`: git version, worktree root, bare-repo rejection, `extensions.objectFormat` (sha1/sha256), filesystem type (network/synced detection), same-device check, symlink/exec-bit support, `.chronos` writability, Windows Defender presence (reported, not judged).
-- [ ] `repo.ts`: create the shadow repo at the `object_store` location (`init --bare`, then `core.bare=false` + `core.worktree=<ws>`), set §4.4.2 config (including `core.untrackedCache`, `safe.directory`, `GIT_CONFIG_GLOBAL`), empty `hooks/`, `info/exclude`, alternates to user `.git/objects` only for sha1 **and** same-filesystem repos.
-- [ ] Idempotent re-init; repair path when the shadow repo exists but is corrupt (`chronos doctor --repair`); `chronos project relink` to move object stores safely.
-- [ ] Refuse network/synced-drive object stores and workspaces with `UNSAFE_FILESYSTEM` and a remediation message.
+- [x] `probe.ts`: git version, worktree root, bare-repo rejection, `extensions.objectFormat` (sha1/sha256), filesystem type (network/synced detection), same-device check, symlink/exec-bit support, `.chronos` writability, Windows Defender presence (reported, not judged).
+- [x] `repo.ts`: create the shadow repo at the `object_store` location (`init --bare`, then `core.bare=false` + `core.worktree=<ws>`), set §4.4.2 config (including `core.untrackedCache`, `safe.directory`, `GIT_CONFIG_GLOBAL`), empty `hooks/`, `info/exclude`, alternates to user `.git/objects` only for sha1 **and** same-filesystem repos.
+- [x] Idempotent re-init; repair path when the shadow repo exists but is corrupt (`chronos doctor --repair`); `chronos project relink` to move object stores safely.
+- [x] Refuse network/synced-drive object stores and workspaces with `UNSAFE_FILESYSTEM` and a remediation message.
 
 #### 2.2 Snapshot hot path
 - [ ] `index-file.ts`: persistent `GIT_INDEX_FILE`, safe concurrent access under the branch lease, corruption detection (index checksum) with rebuild.

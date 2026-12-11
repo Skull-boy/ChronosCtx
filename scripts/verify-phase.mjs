@@ -281,11 +281,11 @@ const PHASES = {
         args: [
           "pnpm",
           "-F",
-          "@chronos-ctx/core-engine",
+          "@chronos-ctx/shadow-git",
           "exec",
           "vitest",
           "run",
-          "src/fs/probe.test.ts",
+          "src/filesystem.test.ts",
         ],
       },
     },
