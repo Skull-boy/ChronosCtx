@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { statfsSync, statSync } from "node:fs";
+import { detectWindowsDefender, probeFilesystem } from "@chronos-ctx/shadow-git";
 import { PORT_RANGE } from "../config.js";
 import {
   isPortFree,
@@ -9,7 +10,6 @@ import {
   readDaemonState,
 } from "../daemon/lifecycle.js";
 import type { Engine } from "../engine.js";
-import { probeFilesystem } from "../fs/probe.js";
 
 /**
  * `chronos doctor` checks (roadmap 1.9/1.10).
@@ -105,6 +105,18 @@ function filesystemCheck(home: string): DoctorCheck {
     name: "filesystem",
     ok: probe.safe,
     detail: `${probe.kind}, ${probe.fs_type ?? "unknown"}: ${probe.evidence}`,
+  };
+}
+
+function windowsDefenderCheck(): DoctorCheck {
+  const defender = detectWindowsDefender();
+  return {
+    name: "windows_defender",
+    ok: true,
+    detail:
+      defender.present === null
+        ? "not applicable"
+        : `${defender.present ? "present" : "not detected"} (reported only; scans change latency)`,
   };
 }
 
@@ -233,7 +245,15 @@ async function daemonStateCheck(engine: Engine): Promise<DoctorCheck> {
   };
 }
 
-export async function collectDoctorChecks(engine: Engine): Promise<DoctorCheck[]> {
+export interface DoctorOptions {
+  /** Rebuild missing or corrupt shadow repositories. Off by default. */
+  repair?: boolean;
+}
+
+export async function collectDoctorChecks(
+  engine: Engine,
+  options: DoctorOptions = {},
+): Promise<DoctorCheck[]> {
   const status = await engine.status();
   const home = engine.config.home;
   return [
@@ -262,7 +282,9 @@ export async function collectDoctorChecks(engine: Engine): Promise<DoctorCheck[]
     diskCheck(home),
     gitCheck(),
     filesystemCheck(home),
+    windowsDefenderCheck(),
     await portCheck(engine),
     await daemonStateCheck(engine),
+    await engine.shadow.doctorCheck(options.repair === true),
   ];
 }

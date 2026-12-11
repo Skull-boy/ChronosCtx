@@ -10,7 +10,7 @@ import {
   probeFilesystem,
   probeFromMounts,
   probeWritableDirectory,
-} from "./probe.js";
+} from "./filesystem.js";
 
 const MOUNTS = [
   "/dev/sda1 / ext4 rw,relatime 0 0",

@@ -21,6 +21,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@chronos-ctx/shadow-git": "workspace:*",
     "@chronos-ctx/shared-types": "workspace:*",
     "@libsql/client": "0.18.0",
     "drizzle-orm": "0.45.4",

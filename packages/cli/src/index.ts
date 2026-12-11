@@ -416,12 +416,13 @@ program
   .command("doctor")
   .description("check the database, pragmas, disk, git, ports, daemon state and runtime")
   .option("--supply-chain", "also run the repository supply-chain policy check", false)
+  .option("--repair", "rebuild missing or corrupt shadow repositories", false)
   .option("--json", "machine-readable output", false)
-  .action(async (options: { supplyChain: boolean; json: boolean }) => {
+  .action(async (options: { supplyChain: boolean; repair: boolean; json: boolean }) => {
     const engine = await openEngine({ migrate: false });
     try {
       const status = await engine.status();
-      const checks = await collectDoctorChecks(engine);
+      const checks = await collectDoctorChecks(engine, { repair: options.repair });
       const supplyChain = options.supplyChain ? collectSupplyChain() : null;
       const ok = checks.every((check) => check.ok) && (supplyChain === null || supplyChain.ok);
       const report = {
@@ -1414,18 +1415,33 @@ token
 
 const project = program.command("project").description("create, list and fork projects");
 
+function parseObjectStore(value: string): "home" | "portable" {
+  if (value === "home" || value === "portable") return value;
+  throw new ChronosError("INVALID_REQUEST", `unknown object store "${value}"`, {
+    hint: 'use "home" or "portable"',
+  });
+}
+
 project
   .command("create <slug>")
   .description("create a project and its default branch")
   .option("-n, --name <name>", "human-readable name")
   .option("-b, --default-branch <branch>", "default branch name", "main")
   .option("-w, --workspace <path>", "workspace root (local only, never synced)")
+  .option("--object-store <mode>", "object store location: home|portable", "home")
   .option("--json", "machine-readable output", false)
   .action(
     async (
       slug: string,
-      options: { name?: string; defaultBranch: string; workspace?: string; json: boolean },
+      options: {
+        name?: string;
+        defaultBranch: string;
+        workspace?: string;
+        objectStore: string;
+        json: boolean;
+      },
     ) => {
+      const objectStore = parseObjectStore(options.objectStore);
       const engine = await openEngine();
       try {
         const created = await engine.projects.create({
@@ -1433,6 +1449,7 @@ project
           name: options.name ?? slug,
           defaultBranch: options.defaultBranch,
           workspaceRoot: options.workspace ?? null,
+          objectStore,
         });
         if (options.json) {
           process.stdout.write(
@@ -1452,6 +1469,39 @@ project
       }
     },
   );
+
+project
+  .command("relink <slug>")
+  .description("move a project's shadow object store between home and portable")
+  .option("--object-store <mode>", "target object store: home|portable")
+  .option("--json", "machine-readable output", false)
+  .action(async (slug: string, options: { objectStore?: string; json: boolean }) => {
+    if (options.objectStore === undefined) {
+      throw new ChronosError("INVALID_REQUEST", "--object-store is required", {
+        hint: 'use "home" or "portable"',
+      });
+    }
+    const mode = parseObjectStore(options.objectStore);
+    const engine = await openEngine();
+    try {
+      const found = await engine.projects.bySlug(slug);
+      if (found === null) {
+        throw new ChronosError("PROJECT_NOT_FOUND", `project "${slug}" does not exist`);
+      }
+      const result = await engine.shadow.relink(found.id, mode);
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify({ ok: true, ...result }, null, 2)}\n`);
+      } else {
+        process.stdout.write(
+          result.moved
+            ? `${slug}: moved ${result.from.object_store_dir} -> ${result.to.object_store_dir}\n`
+            : `${slug}: already using ${mode}\n`,
+        );
+      }
+    } finally {
+      engine.close();
+    }
+  });
 
 project
   .command("list")

@@ -1,0 +1,25 @@
+{
+  "name": "@chronos-ctx/shadow-git",
+  "version": "0.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Dedicated shadow git repository: deterministic environment, repository probe and bootstrap",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chronos-ctx/shared-types": "workspace:*"
+  }
+}

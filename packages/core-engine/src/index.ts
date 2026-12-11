@@ -1,3 +1,4 @@
+export * from "@chronos-ctx/shadow-git";
 export * from "./capsule/export.js";
 export * from "./capsule/parse.js";
 export * from "./capsule/render.js";
@@ -22,7 +23,6 @@ export * from "./domain/node.js";
 export * from "./engine.js";
 export * from "./epistemic/freshness.js";
 export * from "./epistemic/gate.js";
-export * from "./fs/probe.js";
 
 export * from "./paging/boot.js";
 export * from "./paging/budget.js";
@@ -45,4 +45,5 @@ export * from "./services/commit.js";
 export * from "./services/constraints.js";
 export * from "./services/doctor.js";
 export * from "./services/projects.js";
+export * from "./services/shadow.js";
 export * from "./services/snapshots.js";
