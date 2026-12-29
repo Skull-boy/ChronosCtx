@@ -5,17 +5,17 @@
 | Field | Value |
 | --- | --- |
 | Project | `chronos-ctx` (ChronosCtx) |
-| Document | `roadmap.md` — **v1.3 (Phase 0 complete; checkpoints, budgets, and dependency model measured)** |
-| Supersedes | v1.2, 2026-11-16; v1.1, 2026-11-16; v1.0, 2026-11-15. Every change is itemised in Appendix D (delta register) |
-| Status | **PHASE 0 COMPLETE — verdict GO, conditional on amendments A1–A8 (delta C17), which this revision adopts** |
-| Evidence | `docs/phase0/REPORT.md` (verdict) and `docs/phase0/METHOD.md` (method); raw artifacts in `bench/results/` |
-| Date | 2026-11-16 |
+| Document | `roadmap.md` — **v1.4 (Phase 1 complete; Phase 2 in progress; product value fronts and delivery pulses curated)** |
+| Supersedes | v1.3, 2026-11-16; v1.2, 2026-11-16; v1.1, 2026-11-16; v1.0, 2026-11-15. Every change is itemised in Appendix D (delta register) |
+| Status | **PHASE 1 COMPLETE (18/18 gates); PHASE 2 IN PROGRESS — 2.1 complete, next 2.2 snapshot hot path** |
+| Evidence | `docs/phase0/REPORT.md` (verdict), `docs/phase0/METHOD.md` (method), Phase-1 gate run (`node scripts/verify-phase.mjs --phase 1`); raw artifacts in `bench/results/` |
+| Date | 2026-12-29 |
 | Audience | Principal architect, lead infra engineer, OSS contributors, design partners, security reviewers |
-| Scope | Normative architecture, schemas, protocols, security model, supply-chain model, phased plan. No application code in this revision. |
+| Scope | Normative architecture, schemas, protocols, security model, supply-chain model, phased plan, product value fronts and delivery pulses. Implementation tracks this document in the pnpm workspace. |
 | License | **Apache-2.0** (decided, D12) |
 | Protocol versions | `paging-v1`, `capsule-v1`, `mcp-surface-v1`, `db-schema-v1` |
 
-> **How to use this document.** §1–2 explain *why* and *how the system behaves*, including exactly where guarantees are enforced and where they are only advisory. §3 fixes the stack and repo layout. §4 is **normative** (SQL DDL, git plumbing recipes, MCP schemas, protocol rules) — implementation must match it or amend it by ADR. §5 is the executable plan. §6 defines the gates that must pass before the next phase starts. §7 records the **locked decisions** (D1–D12); nothing there is open for interpretation, and re-opening any of them requires an RFC + ADR amendment. Appendix A is the risk register, Appendix B the ADR index, Appendix C the glossary, Appendix D the v1.2 delta register and the claims-to-evidence register.
+> **How to use this document.** §1–2 explain *why* and *how the system behaves*, including the product value fronts, exactly where guarantees are enforced, and where they are only advisory. §3 fixes the stack and repo layout. §4 is **normative** (SQL DDL, git plumbing recipes, MCP schemas, protocol rules) — implementation must match it or amend it by ADR. §5 is the executable plan and the per-phase product pulses. §6 defines the gates that must pass before the next phase starts. §7 records the **locked decisions** (D1–D12); nothing there is open for interpretation, and re-opening any of them requires an RFC + ADR amendment. Appendix A is the risk register, Appendix B the ADR index, Appendix C the glossary, Appendix D the v1.4 delta register and the claims-to-evidence register.
 
 ---
 
@@ -23,14 +23,15 @@
 
 ### 1.1 The problem, stated precisely
 
-AI-assisted engineering fails at four seams, and all four are *state-management* failures rather than model failures:
+AI-assisted engineering fails at five seams, and all five are *state-management* failures rather than model failures:
 
 1. **Context fragmentation across surfaces.** Work begins in Gemini or ChatGPT, is refined in Claude/Qwen, then executes in OpenCode, Antigravity, Claude Code, Cline, Cursor, or Pi. Every surface is an isolated memory silo. Continuity is maintained by human copy-paste: lossy, slow, and unversioned.
 2. **Token bloat.** Re-sending static files, stale history, and noisy terminal output routinely consumes 70%+ of input tokens. This degrades reasoning quality, destroys prompt-cache hit rates, and inflates cost per turn.
 3. **No atomic rollback of *reasoning*.** A bad refactor at step 8 of 12 is reversible with `git reset --hard`, but the failed reasoning remains in the context window and poisons every later turn. Clearing the chat fixes the poisoning but destroys valid steps 1–7.
 4. **Hallucination propagation across sessions.** Transcript-RAG tools store turn 3 (the hallucinated method) and turn 6 (the correction) with equal weight. Future sessions retrieve the hallucination because embedding similarity cannot express *supersession* or *falsity*.
+5. **Switching cost and silent handoff loss.** Decisions, current plans, corrections, and rejected approaches live inside a session's chat and its vendor-specific memory shape. Switching from Claude Code to OpenCode or Antigravity feels risky because the new agent may silently lack them — and the user cannot see what carried over, what is stale, or what was never captured.
 
-These are not prompt-engineering problems. They require a **state layer with epistemic semantics, atomic dual-state snapshots, and a deterministic paging protocol**.
+These are not prompt-engineering problems. They require a **state layer with epistemic semantics, atomic dual-state snapshots, a deterministic paging protocol, and explicit cross-agent handoff visibility**.
 
 ### 1.2 What ChronosCtx is
 
@@ -45,11 +46,14 @@ ChronosCtx is a local-first **context operating system** for LLM engineering. It
 
 **One-sentence positioning:** *ChronosCtx is version control for what the model knows, wired to version control for what the repo contains, with a token-budgeted pager in front of both.*
 
+The engine is one product with several value fronts — context/cost control, trustworthy memory, cross-agent handoff, atomic time travel, decision branching, and local ownership/audit (§1.9). No single front defines the architecture or replaces the others; each is a door into the same state layer.
+
 ### 1.3 Why existing tools do not solve this
 
 | Capability | Transcript RAG (Mem0 / Zep / Letta) | IDE chat checkpoints (Claude Code, Cursor) | Plain Git | **ChronosCtx** |
 | --- | --- | --- | --- | --- |
 | Cross-surface continuity (web → CLI) | Partial (text only) | No (single product) | No | **Yes — one graph, two bridges** |
+| Visible handoff integrity across harnesses | No | No | No | **Yes — deterministic capsule + explicit included/stale/unknown report (Phase 2.4a preview, completed in Phase 3)** |
 | Truth model / supersession | No (both turn 3 and turn 6 stored) | No | N/A | **Yes — versions + status + evidence** |
 | Verification freshness | No concept | No concept | Git knows the tree, not the claim | **Yes — evidence pinned to a tree hash; staleness computed at read time** |
 | Reasoning rollback | No | Chat-only, product-local | No | **Yes — atomic with file rollback** |
@@ -59,7 +63,7 @@ ChronosCtx is a local-first **context operating system** for LLM engineering. It
 | Hypothesis branching of *decisions* | No | No | Files only | **Yes — fork/merge state DAG** |
 | Auditability of "why" | Opaque embeddings | Ephemeral | Commit messages only | **Evidence-linked, checkpointed** |
 
-The differentiator is not memory. It is **epistemic state + atomic dual rollback + a token contract**.
+The differentiator is not generic memory or note storage. It is **epistemic state + atomic dual rollback + a token contract + visible cross-agent handoff**.
 
 ### 1.4 Invariants (non-negotiable design rules)
 
@@ -96,6 +100,11 @@ These are enforced in code review and by tests, not by convention:
 | Epistemic leakage | 0 verified nodes without evidence in 10k generated histories; 0 web-surface promotions | property test `gate.invariants.spec.ts` |
 | Conformance | 100% of published vectors pass on all three OSes for `paging-v1`, `capsule-v1`, `mcp-surface-v1` | `chronos conformance --suite all` |
 | Web adapter survival | ≥ 95% selector success on nightly live smoke (opt-in) | extension telemetry, local only |
+| Time to first value | ≤ 60 s from clone/install to booted project; ≤ 5 min to first verified decision + first stale flip in a supported harness (Phase 3 target) | timed onboarding run on a 2k-file repo |
+| Handoff integrity | 100% of handoff capsules report included, stale, unknown, and omitted/not-captured items; 0 silent loss of recorded state | handoff fixture tests + cross-harness demo |
+| Verification capture coverage | Supported test/build/typecheck commands become verification events without manual DB editing; no auto-promotion without evidence or explicit policy | hook integration tests |
+| Dead-end recurrence | Repeated failed approaches decrease vs. memory-off baseline on the scripted tasks; measured with task success and steps | Phase 6 product validation report |
+| Token/cost honesty | Raw and cache-adjusted figures published together at ≥ 3 price points; no unqualified "cheaper" claim | `bench/results/tokens.json` + savings curve |
 | Claim traceability | 100% of public numbers map to Appendix D.2 + a committed artifact | `scripts/check-claims.mjs` |
 
 ### 1.6 Non-goals (v1)
@@ -136,6 +145,31 @@ v1.3 is the first revision backed by measurements instead of estimates, and it c
 3. **`checkout-index -a -f` is a quadratic mistake.** Checking out the computed diff paths is 3× faster on Linux and 3.4× on Windows for identical correctness.
 4. **"Cheaper tokens" is not a defensible claim.** Raw net tokens fall 66 % on the scripted scenario, but at a 10 % prompt-cache read price the treatment is *more* expensive. The claim becomes **bounded context growth**, which is what the mechanism actually guarantees.
 
+v1.4 records the completed Phase 1 and the product/delivery curation (**C18**, §1.1, §1.5, §1.9, §5, §6.1, Appendix D). It keeps the four pillars, the locked decisions, and every gate unchanged. It makes the delivery plan explicit across value fronts and product pulses, adds an early agent-bridge preview after rewind, sequences local transcript capture before cloud sync and clipboard/capsule before the extension, and adds four non-gate product requirements: automatic verification capture, a handoff/loss report, visible token accounting, and native local session import. No phase gate is waived and no locked decision changes.
+
+### 1.9 Product value fronts and positioning
+
+The architecture is intentionally broader than any one launch narrative. The same engine serves six value fronts; each is evidence-backed only when its mechanism and phase are real.
+
+| Value front | Felt problem | Mechanism | First credible phase | Honest boundary |
+| --- | --- | --- | --- | --- |
+| **Context/cost control** | "My context and cost grow every turn; my agent gets stuffed with files and history" | Boot index, page-in budgets, capsules, lean tool surface, hooks eviction, token stats, later firewall proxy | Token stats and hooks in Phase 3; cost curves in Phase 6; enforcement in Phase 7 | Bounded context and budget control, not a guaranteed lower bill; raw and cache-adjusted figures are always published together |
+| **Trustworthy memory** | "Old notes or guesses are treated as truth" | Epistemic gate, evidence-only `verified`, read-time freshness, demotion, dead-end ledger | Agent-facing in Phase 3; imported context in Phase 4 | Proof comes from recorded evidence; web surfaces and imports never auto-verify |
+| **Cross-agent handoff** | "Switching from Claude Code to OpenCode/Antigravity feels like gambling with what the new agent knows" | Shared daemon/MCP, deterministic capsule, handoff/loss report, optional transcript import | Preview after 2.4; full harness integration in Phase 3; stronger with Phase 4 import | Recorded state transfers; raw agent sessions are not magically readable unless imported; uncaptured/unknown context is shown, not hidden |
+| **Atomic time travel** | "A bad refactor poisons the reasoning even after I reset the files" | Shadow-git checkpoint, drift refusal, quiesce, mandatory backup, side-effect ledger, dead-end injection | Phase 2 (rewind at 2.4) | Restores files + recorded reasoning; external side effects are reported, never claimed undone |
+| **Decision branching** | "We want to try two architecture paths without contaminating both" | Fork/merge/worktrees with version continuity and losing-branch archival | Phase 2.5 | Conflicts are explicit; not a magic auto-resolver |
+| **Local ownership/audit** | "Agent memory is a black box owned by a vendor" | Local-first database + shadow object store, provenance, export/import, stats, optional sync later | Phase 3 export/stats; Phase 4/7 sync/team | No network by default; sync/team are additive, not prerequisites |
+
+**Positioning rules (binding on docs, README, demos, and launch copy):**
+
+1. Markdown and graphs are **not** the product. ChronosCtx is not an Obsidian/vault replacement; Markdown is an import/export and visibility bridge into an agent-facing state layer.
+2. Use **one hero narrative per milestone** and present the others as supporting proof; do not claim all six are solved by a single phase.
+3. Never market storage format, graph size, or "universal OS" language as the value. Lead with a felt problem and a concrete before/after demo.
+4. No guaranteed token savings, no "cheaper than a transcript" without the measured curve, and no eviction claims where the surface cannot enforce them.
+5. Switching/handoff copy must state that durable decisions, constraints, and evidence transfer — and must surface `unknown`/`not_captured` items rather than imply total chat transfer.
+6. Support is asserted only from verified harness capability, never assumed.
+
+**Deferred until the prerequisite is real:** cloud sync and team roles await the Phase 4 local-capture pulse; extension packaging awaits the Phase 5.0 clipboard/capsule path and the Phase 3 harness surface; the firewall proxy awaits Phase 7; standalone note editing and an Obsidian-style vault remain non-goals.
 
 ---
 
@@ -2089,7 +2123,9 @@ The service worker holds the token in `chrome.storage.local` (never `sync`), ref
 
 ## 5. Step-by-Step Phased Implementation Plan
 
-**Sequencing rule:** a phase may start only when the previous phase's gate in §6 passes in CI on all three OSes. Two documented exceptions: (a) Phase 5 DOM fixtures (5.1–5.3) may be developed in parallel once Phase 1's HTTP contract freezes, because they depend on the API shape, not the implementation; (b) Phase 0's benchmark harness may be extended while Phase 1 runs. Nothing else runs out of order — a phase that is "90% done" is not done.
+**Sequencing rule:** a phase may start only when the previous phase's gate in §6 passes in CI on all three OSes. Three documented exceptions, unchanged in gate strictness: (a) Phase 5 DOM fixtures (5.1–5.3) may be developed in parallel once Phase 1's HTTP contract freezes, because they depend on the API shape, not the implementation; (b) Phase 0's benchmark harness may be extended while Phase 1 runs; (c) the thin **Phase 2.4a agent-bridge preview** (a pulled-forward subset of Phase 3) may start once §2.4 rewind passes, before §2.5–2.7 are complete, so real harnesses can validate the time-travel and handoff loop early. The preview satisfies no Phase 3 gate; Phase 3 still closes every §3 requirement before Phase 4 starts. Nothing else runs out of order — a phase that is "90% done" is not done.
+
+**Product pulses (v1.4):** every phase also ships at least one user-facing artifact or demo alongside its technical deliverable. A pulse is evidence of felt value — it does not replace or weaken any gate. The gate runner in §6 remains authoritative.
 
 **Phase 0 is a kill gate, not a warm-up.** If the spike fails its kill criteria, the correct outcome is to stop and re-plan, not to absorb the overrun into Phase 1. That decision is cheaper at week 0.5 than at week 12.
 
@@ -2107,9 +2143,23 @@ The service worker holds the token in `chrome.storage.local` (never `sync`), ref
 
 The 16–18 week range is honest, not padded: Phase 1 grew because tree-bound freshness, `node_edges`, `snapshots`, `agent_sessions`, and `side_effects` are real tables with real tests; Phase 2 grew because drift refusal, quiesce, and the reconciler are new failure surfaces; Phase 3 grew because protocol + conformance vectors are a deliverable; Phase 6 grew because net-token, cache-prefix, and claim-traceability gates need their own harness. Phase 7 is explicitly **after** 1.0 and is not part of the beta promise.
 
+| Phase | Product pulse (demo or validation artifact) | Primary value front(s) |
+| --- | --- | --- |
+| 0 | Measured kill-gate report and re-based thresholds | Honest feasibility |
+| 1 | Deterministic toy-api fixture, boot/page-in/capsule/doctor demo | Trust + context budgets |
+| 2 | Break a refactor at step 8, checkpoint, rewind files + reasoning, see injected dead-end; checkpoint dedupe/stats report | Time travel; bounded cost/dedupe |
+| 2.4a | Claude Code ↔ OpenCode session: init, boot, commit, checkpoint, handoff capsule with stale/unknown markers | Cross-agent handoff + trust |
+| 3 | One-command init; auto-boot; hook eviction; token-accounting report; automatic verification capture; handoff/loss report | Context/cost control + trust + handoff |
+| 4 | Import an old chat/export → review unverified proposals → verify through tests; then two-device conflict-fork demo | Portability + trust; sync later |
+| 5 | Clipboard capsule works in a web chat without an extension; extension HUD; clean-tab restart | Web surface continuity |
+| 6 | Reproducible token/cost curve, cache prefix, latency, conformance, split-screen launch demo, product validation report | All fronts, honestly measured |
+| 7 | Firewall proxy demo; team/audit sync demo; extra adapters | Enforcement + team leverage |
+
 ---
 
 ### Phase 0 — Feasibility Spike & Kill Gate
+
+*Status (v1.4): complete — verdict GO, conditional on amendments A1–A8 (C17, adopted).*
 
 *Deliverable: a throwaway spike (≤ 600 lines, not merged into `main`) that answers five questions with numbers, plus a written verdict. No product code survives except the benchmark harness and the capability probe.*
 
@@ -2170,6 +2220,8 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 ---
 
 ### Phase 1 — Core State Graph Engine & Epistemic Ledger
+
+*Status (v1.4): complete — Phase-1 gate run passes 18/18; 511 tests pass across the workspace. Fine-grained checkboxes below preserve the original task list and do not override §6 gate results.*
 
 *Deliverable: a headless engine + local daemon that can store, version, page, and snapshot context with zero git involvement. No MCP, no extension.*
 
@@ -2264,6 +2316,8 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 ### Phase 2 — Shadow Git & Time-Travel DAG Engine
 
+*Status (v1.4): in progress — 2.1 probe and repository bootstrap complete; next: 2.2 snapshot hot path.*
+
 *Deliverable: incremental checkpoint p95 ≤ 60 ms at 2k files (§4.4.3 watcher+manifest hot path, gated against the Phase 0 baseline), reconciliation ≤ 250 ms linux / ≤ 800 ms win32, atomic dual-state rewind with automatic dead-end injection, hypothesis forks, and `chronos watch`.*
 
 #### 2.1 Probe and repository bootstrap
@@ -2299,6 +2353,13 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [ ] `--dry-run` with identical shape; `--prune-untracked` opt-in; preserved-untracked list always reported; `--force` audited.
 - [ ] Failure-injection tests: permission denied, path is a directory, symlink loop, read-only volume, concurrent writer → backup restored, write rejected, exit nonzero.
 
+#### 2.4a Thin agent-bridge preview (starts only after §2.4 passes; no Phase 3 gate)
+- [ ] `McpServer` stdio preview exposing only tools backed by passing Phase 2 paths: `context_boot`, `context_page_in`, `context_commit`, `context_checkpoint`, `context_rewind`, `context_flag_dead_end`, plus deterministic capsule export. `context_fork` waits for §2.5; no stubbed tool is listed or advertised.
+- [ ] Minimal harness bootstrap for Claude Code and OpenCode first (then Antigravity once its config path is verified): `chronos init --harness=…` generates MCP config, a managed rules block, and daemon discovery; existing CLI covers the remaining operations.
+- [ ] Deterministic handoff artifact from capsule + recorded state: included decisions/constraints, freshness markers, changed paths, and explicit `stale`, `unknown`, and `not_captured` sections. It never implies full transcript transfer.
+- [ ] Headless smoke on Claude Code and OpenCode: init → boot → page-in → commit → checkpoint → simulated failure → rewind → fresh-session handoff capsule; skip gracefully where the harness is unavailable in CI.
+- [ ] Preview is documented as partial and satisfies no Phase 3 gate; it does not claim the full 7-tool surface, protocol conformance, or universal harness support.
+
 #### 2.5 Fork / merge / worktrees (D1)
 - [ ] Logical fork: branch row, shared versions, `fork_point` checkpoint reusing the deduped snapshot, `copy_unverified_nodes` honored.
 - [ ] Version continuity test: fork at `v4`, edit on both branches, assert `v5`,`v6` vs. `v7` with no collision and correct `forked_from_version_id`.
@@ -2331,7 +2392,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 ### Phase 3 — Universal MCP Server, Protocol & CLI (`chronos-ctx`)
 
-*Deliverable: `npx chronos-ctx` works in a fresh repo, boots context in any supported harness, exposes all 7 tools over stdio + HTTP, installs native hooks where they exist, and publishes a versioned protocol with conformance vectors.*
+*Deliverable: `npx chronos-ctx` works in a fresh repo, boots context in any supported harness, exposes all 7 tools over stdio + HTTP, installs native hooks where they exist, captures verification evidence automatically, reports handoff completeness and token accounting, and publishes a versioned protocol with conformance vectors.*
 
 #### 3.1 MCP core
 - [ ] `McpServer` with `instructions` (paging protocol), capabilities, `serverInfo`, protocol version.
@@ -2361,10 +2422,10 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 #### 3.5 CLI surface
 - [ ] `chronos init` (interactive + `--yes` + `--harness=…` + `--dry-run` + `--portable`).
-- [ ] `chronos boot|page-in|commit|checkpoint|rewind|fork|merge|flag-dead-end|status|log|diff|doctor|gc|export|import|search|bench|mcp|note|constraints|stats|project|conformance`.
+- [ ] `chronos boot|page-in|commit|checkpoint|rewind|fork|merge|flag-dead-end|status|log|diff|doctor|gc|export|import|handoff|search|bench|mcp|note|constraints|stats|project|conformance`.
 - [ ] Consistent UX: `--json` on every command, progress only on TTY, exit codes 0/1/2/3 (ok/user error/system error/needs-attention).
 - [ ] `chronos export` → `.tar.zst` (DB snapshot + object store + refs); `import --verify` restores on a clean machine.
-- [ ] `chronos stats [--dedupe] [--tokens]` reports net token savings, snapshot dedupe ratio, and checkpoint storage by project.
+- [ ] `chronos stats [--dedupe] [--tokens]` reports token accounting (model-visible context, boot/page-in/capsule sizes, and raw vs. cache-adjusted token figures where provider usage is available, otherwise labelled `unknown`), snapshot dedupe ratio, and checkpoint storage by project.
 - [ ] `chronos note --side-effect "<desc>"` / `chronos note --objective "<text>"` append without mutating node state.
 
 #### 3.6 Harness bootstrapper and native hooks (T2)
@@ -2372,6 +2433,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [ ] `chronos harness verify <name>` probes the installed version and asserts the capability claims — "Claude Code supports hooks" is a test result, not a memory.
 - [ ] Claude Code hooks: `SessionStart` (boot injection), `UserPromptSubmit` (evict stale tool output, keep `path@version`), `PreToolUse` (rewind/commit guard, budget check).
 - [ ] OpenCode plugin: equivalent boot injection + per-prompt budget check, shipped as a published plugin.
+- [ ] Automatic verification capture from supported harness hooks/wrappers: record a `verification_event` with command, exit code, `tree_hash`, and `covered_paths` after test/build/typecheck runs; coverage is derived from changed files, never invented; no auto-promotion without evidence and explicit policy.
 - [ ] `chronos hooks install|verify|uninstall` with idempotent, reversible edits.
 - [ ] `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` managed blocks with `<!-- chronos:begin v1 -->` … `<!-- chronos:end -->`; preserve surrounding content byte-for-byte.
 - [ ] `.cursorrules` (legacy) + `.cursor/rules/chronos.mdc`; `.clinerules`; `.windsurfrules`; `opencode.json` / `.mcp.json` / Cursor MCP config generation.
@@ -2400,6 +2462,13 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [ ] Multi-client test: 3 concurrent stdio proxies + 1 HTTP client against one daemon; assert serialized writes, lease behaviour, and no corruption.
 - [ ] Hook-off vs. hook-on comparison measured and published (this is the evidence for the enforcement-tier table).
 
+#### 3.8a Handoff, verification capture, and token visibility
+- [ ] Handoff report from CLI/MCP (`chronos handoff` or capsule export): deterministic summary of included verified/unverified decisions, constraints, freshness, changed paths, branch/head, and explicit `stale`, `unknown`, and `not_captured` items. Machine-readable `--json` plus deterministic text; any render hash uses the capsule rules.
+- [ ] Handoff fixtures across Claude Code and OpenCode: fresh session receives the capsule; every omitted/unrecorded item is listed; 0 silent loss of recorded state; no full-transcript-transfer claim.
+- [ ] Verification-capture fixtures: a hook/wrapper-observed test command writes a tree-bound `verification_event` with real exit code and covered paths; auto-promotion remains off by default; imported/web evidence can never verify a node.
+- [ ] Token accounting surfaced in `chronos init` output, session boot, and `chronos stats --tokens`: per-turn context growth, boot/page-in/capsule budgets, and raw vs. cache-adjusted token figures where provider usage is available; otherwise `unknown`. Cost at published price points is a Phase 6 output; figures here follow the Appendix D.2 honesty rule.
+- [ ] Handoff and token artifacts linked from the Phase 3 pulse and quickstart without replacing any numeric gate in §6.2.
+
 #### 3.9 Phase 3 exit artifacts
 - [ ] `npx`-installable tarball smoke test (`scripts/pack-cli.mjs`) in a temp dir with no global install.
 - [ ] `docs/quickstart.mdx`, `docs/harnesses/*.mdx`, `docs/hooks.mdx` with copy-paste configs.
@@ -2410,10 +2479,13 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 ### Phase 4 — Context Distillation Pipeline & Cloud Sync
 
-*Deliverable: paste/import a web transcript → reviewable state proposals; sync the graph across machines without corrupting history.*
+*Deliverable: paste/import a web or local-agent transcript → reviewable state proposals; after the local pulse works, sync the graph across machines without corrupting history.*
+
+**Ordering inside Phase 4 (v1.4):** complete §4.1–4.4 (local capture, extraction, review) and its product pulse before starting §4.5 cloud sync. Local value does not wait on a remote backend.
 
 #### 4.1 Capture ingestion
 - [ ] Importers: Chrome-extension JSON export, ChatGPT export zip, Claude/Gemini/Qwen copy-paste text, generic JSONL transcript.
+- [ ] Local agent-session importers for readable Claude Code, Codex, and OpenCode session files (version-gated and best-effort; local-only; unsupported shapes fail with a clear message rather than guessing).
 - [ ] Redaction engine: API keys, JWTs, emails, absolute home paths, `.env` values; `redaction_report` per capture.
 - [ ] Storage in `.chronos/captures/<id>.jsonl` (local only by default) + `captures` row.
 - [ ] Size caps and streaming parse (no 100 MB string in memory).
@@ -2436,7 +2508,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [ ] Cassette tests: recorded request/response pairs, no network in CI.
 - [ ] `--explain` prints why each proposal was produced; hallucinated file paths are rejected against the live tree.
 
-#### 4.5 Cloud sync
+#### 4.5 Cloud sync (starts after the §4.1–4.4 local pulse)
 - [ ] `sync_outbox` append on every mutation; checkpoint-first ordering (parents before children).
 - [ ] Turso embedded replica path (`syncUrl` + auth token) **or** Postgres adapter behind `SyncBackend`; exactly one active backend per project.
 - [ ] Conflict policy: same parent + **different `content_root`** → auto-create `conflict/<ts>` branch, never overwrite; `chronos sync --resolve` merges. A differing `snapshot_hash` with an equal `content_root` is the *same knowledge* on two devices and is **not** a conflict (§4.2.1).
@@ -2447,6 +2519,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 #### 4.6 Phase 4 exit artifacts
 - [ ] 12 golden extraction fixtures; 0 network calls in the default test suite (asserted by a fetch spy).
+- [ ] Native local-session import fixture (at least Claude Code and OpenCode formats where readable): accepted proposals are `unverified`, source capture/node traceability preserved, zero network.
 - [ ] Two-device simulation test (two DBs + one fake remote) with forced conflict → conflict branch created, main untouched; plus a same-version-number conflict test.
 - [ ] `docs/concepts/distillation.mdx`, `docs/self-hosting/sync.mdx`.
 
@@ -2454,7 +2527,15 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 ### Phase 5 — Web Chatbot Browser Extension (Manifest V3)
 
-*Deliverable: a store-submittable extension that boots context, pages nodes in, snapshots ideas, and exports clean capsules on Gemini, ChatGPT, Claude, and Qwen.*
+*Deliverable: first the no-extension clipboard/capsule web path, then a store-submittable extension that boots context, pages nodes in, snapshots ideas, and exports clean capsules on Gemini, ChatGPT, Claude, and Qwen.*
+
+**Ordering inside Phase 5 (v1.4):** ship §5.0 (Bridge 2b clipboard/capsule) before the extension work in §5.1–5.7. A user with any web chat must be able to start with a handoff capsule without installing anything.
+
+#### 5.0 Clipboard/capsule web path (Bridge 2b, before the extension)
+- [ ] Export a deterministic handoff capsule/report from CLI or MCP and paste it into a clean web chat; markers (`unverified`, `stale`, `unknown`, `not_captured`) are preserved in the text.
+- [ ] Verify the path works with the daemon offline and without any extension; fixture test asserts exported text matches the capsule render hash where applicable.
+- [ ] Document the boundary: clipboard capsules are a point-in-time handoff, not live sync or in-tab paging/eviction; "continue in clean tab" remains the only web eviction story.
+- [ ] This path is the Phase 5 product pulse and is a prerequisite for extension UX, but it satisfies no extension gate by itself.
 
 #### 5.1 Scaffold and packaging
 - [ ] WXT + Preact + Tailwind; MV3 manifest with minimum permissions (`storage`, `alarms`, host permissions for 4 sites + `http://127.0.0.1:*/*` scoped to the loopback range).
@@ -2509,7 +2590,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 #### 6.1 Benchmarks (net accounting, not marketing)
 - [ ] Token benchmark across ≥ 6 scenarios (3 CLI harnesses, 3 web fixtures): baseline = transcript replay; treatment = boot + paging + capsule; **include tool schemas, server instructions, and response envelopes** in both sides of the comparison.
-- [ ] Publish a savings-vs-turn-count curve rather than a single percentage; report input/output/cached tokens and cost at 3 price points.
+- [ ] Publish a savings-vs-turn-count curve rather than a single percentage; report input/output/cached tokens and cost at 3 price points, with raw and cache-adjusted figures always shown together.
 - [ ] Tool-surface benchmark: `chronos bench surface --profile=full|lean` with exact byte and token counts; gate at ≤ 1,200 / ≤ 900.
 - [ ] Cache-prefix benchmark: hash the static prefix across 20 turns; assert byte-identical until a node changes; report any provider-cache hit-rate deltas honestly.
 - [ ] Latency benchmark: boot, page_in, commit, checkpoint (warm/cold), rewind, capsule; p50/p95/p99 per OS with committed baselines.
@@ -2543,6 +2624,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [ ] Split-screen recording: left = 40k-token dump poisoning the session; right = 150-token boot + paged nodes + rewind.
 - [ ] `docs/` Starlight site deployed to GitHub Pages; versioned reference for CLI, MCP tools, HTTP, capsule, spec.
 - [ ] Contributing guide with `verify-phase.mjs`, ADR template, adapter-authoring guide.
+- [ ] Product validation report (`docs/validation/product-report.md`): scripted tasks compared memory-off vs. boot/paging/capsule, reporting task success, steps, dead-end recurrence, time-to-resume after switching harnesses, handoff completeness, and `unknown`/`not_captured` visibility. It is evidence for §1.5 product metrics, not an extra numeric gate.
 - [ ] `scripts/check-claims.mjs` green: every number in README/docs maps to Appendix D.2 and a committed artifact.
 
 #### 6.6 Launch readiness
@@ -2621,6 +2703,8 @@ ChronosCtx phase gate — Phase 2
 └──────────────────────────────────────────────┴────────┴──────────────────────────────┘
 PHASE 2 GATE: PASS
 ```
+
+**Product pulse evidence (v1.4):** every phase PR links the demo or validation artifact listed in §5 alongside the gate output. The pulse is required evidence that the phase produced felt value, but it cannot replace or weaken any numeric gate, and a passing pulse cannot make a failing gate pass.
 
 Universal DoD for any task, in addition to the phase gate:
 
@@ -2940,6 +3024,8 @@ These are properties of the environment, recorded so they are not re-litigated a
 | R21 | Port collision breaks extension pairing | Low | Medium | Per-user range 4870–4899, `run/daemon.json` discovery, 4872 reserved, `PORT_RANGE_EXHAUSTED` diagnostics | 1 |
 | R22 | **npm supply-chain compromise** (maintainer takeover, worm, typosquat) reaches a user | **High** | **Critical** | `.npmrc` hardening + pnpm 10 script blocking, 72-hour cooldown, zero-resolution bundled artifact, trusted publishing (no tokens), provenance + Cosign, Actions pinned by SHA (§3.5) | 0/1/6 |
 | R23 | Shipped artifact drifts from the lockfile or a dependency gains a lifecycle script | Low | High | `check-supply-chain.mjs` as a required check, gates 6.15–6.19, `chronos doctor --supply-chain` | all |
+| R24 | Handoff/capsule copy implies complete chat transfer and hides uncaptured context | Medium | High | Deterministic handoff report always lists included/stale/unknown/not-captured; fixture tests; §1.9 positioning rules forbid full-transfer claims | 2.4a/3 |
+| R25 | Product drifts into generic memory/graph/note features and loses the felt-problem discipline | Medium | Medium | §1.9 positioning rules, one hero narrative per milestone, phase product pulses, explicit defer list | all |
 
 ## Appendix B - ADR Index (written when the owning phase begins; all 28 required before the Phase 6 gate)
 
@@ -3003,9 +3089,9 @@ These are properties of the environment, recorded so they are not re-litigated a
 | **Cooldown** | The 72-hour window during which a newly published dependency version is not installable (`minimum-release-age`), sized to outlast the typical compromise-detection-and-yank cycle |
 | **Dependency budget** | Two budgets, not one: **install-time** (exactly 1 package, 0 transitive, 0 lifecycle scripts — hard, user-visible) and **build-time** (≤ 8 direct, transitively ratcheted and reviewed per release) (§3.5.5) |
 
-## Appendix D — v1.3 Delta Register & Claims Register
+## Appendix D — v1.4 Delta Register & Claims Register
 
-### D.1 Delta register (v1.0 → v1.3)
+### D.1 Delta register (v1.0 → v1.4)
 
 | # | Section | Change | Reason |
 | --- | --- | --- | --- |
@@ -3026,6 +3112,7 @@ These are properties of the environment, recorded so they are not re-litigated a
 | C15 | §7 | Open questions replaced by locked decisions D1–D12 | The document left core semantics to interpretation |
 | C16 | §1.6, §3.1, §3.2, §3.5, §5 Phase 0/1, §6.1, §6.2 (0.11–0.12, 1.17–1.18, 6.15–6.19), Appendix A (R22–R23), Appendix B (0025) | **Supply-chain model**: install-time trust removed (pnpm 10, scripts blocked, 72-hour cooldown, hash-pinned package manager), build-time trust established (trusted publishing, provenance, Cosign, SBOM, Actions by SHA), zero-resolution bundled per-platform artifacts, dependency budget ≤ 8/≤ 25, measured Tier-2 swap rule | v1.1 named provenance and SBOM but left the real exposure — resolving and executing dependencies on the user's machine — untouched. A compromised npm release could reach users; now it cannot without a signed release from our pipeline |
 | C17 | §1.4 targets, §3.1, §3.5.5, §4.1, §4.4.2–4.4.4, §4.5.0–4.5.1, §5 Phase 0 (0.1–0.6, 0.7), §6.2 (0.1–0.12, 2.2–2.4), §6.4 (6.4), Appendix B (0026), D.2 (CLM-16) | **Phase 0 results folded in.** (1) Snapshot hot path becomes a watcher-driven incremental manifest with git materialisation and a separately-budgeted reconciliation scan. (2) K1/K2/K7 re-based on measurement; K1b added. (3) Tool surface is the reduced schema (663 tokens); boot index is counts-only (183). (4) `checkout-index` on changed paths only. (5) K3 scoped to content-bearing cases, with mandatory refusal for symlinks and case-only collisions. (6) Dependency budget split into install-time (1/0/0, hard) and build-time (ratcheted); package counts replaced with measured ones. (7) The "cheaper tokens" claim retired in favour of bounded context growth. | Every one of these is a measured contradiction of a v1.2 estimate: 109.8/1,160 ms against a 60 ms checkpoint budget, 1,444 tokens of schemas with no descriptions, 387-token index on a 200-token budget, 3× rewind cost from one flag, 92-package MCP SDK against a 25-package budget, and a cache-adjusted token result that reverses sign |
+| C18 | Header, §1.1–1.3, §1.5, §1.8–1.9, §5 (sequencing, product pulses, Phase 2.4a, Phase 3.8a, Phase 4 ordering/4.1/4.5–4.6, Phase 5.0, Phase 6.1/6.5), §6.1, Appendix A (R24–R25), Appendix D | **v1.4 product/delivery curation after Phase 1.** (1) Records Phase 1 complete and Phase 2.1 complete; next task is 2.2. (2) Adds the fifth seam (switching/handoff loss) and §1.9 value fronts/positioning rules without narrowing the architecture or changing any locked decision. (3) Adds per-phase product pulses, with explicit sequencing exceptions: the thin 2.4a MCP preview after rewind, local capture before cloud sync, and clipboard/capsule before the extension. (4) Adds four non-gate product requirements: automatic verification capture, handoff/loss report, visible token accounting, and native local session import. (5) Adds product validation metrics/report and risks R24–R25. No phase gate threshold is waived | Phase 1 shipped; the full product vision spans cost/context, trust, handoff, time travel, branching, and local ownership; delivery needed value-front curation that does not dilute architecture or overclaim |
 
 ### D.2 Claims register (the only permitted public numbers)
 
@@ -3055,4 +3142,4 @@ Claims that are **not permitted** anywhere: "guaranteed token savings", "cheaper
 
 ---
 
-**End of document.** v1.3 records a completed Phase 0. The verdict is **GO**, conditional on amendments A1–A8 — all adopted by this revision — against the kill criteria K1–K9, K1b and the dependency decision in gate 0.12 (§5, Phase 0.7). Phase 1 starts with the report committed at `docs/phase0/REPORT.md` and the method at `docs/phase0/METHOD.md`; the raw artifacts are in `bench/results/`.
+**End of document.** v1.4 records Phase 0 complete (verdict **GO**, conditional on amendments A1–A8 — all adopted — against kill criteria K1–K9, K1b, and gate 0.12), Phase 1 complete (18/18 gates), and Phase 2 in progress (2.1 complete; next 2.2 snapshot hot path). Phase 0 evidence remains at `docs/phase0/REPORT.md` and `docs/phase0/METHOD.md`; raw artifacts are in `bench/results/`.
