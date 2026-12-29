@@ -6,7 +6,7 @@
   "description": "The chronos command-line interface",
   "license": "Apache-2.0",
   "bin": {
-    "chronos": "./dist/index.js"
+    "chronos": "./bin/chronos.js"
   },
   "exports": {
     ".": {
@@ -15,6 +15,7 @@
     }
   },
   "files": [
+    "bin",
     "dist"
   ],
   "scripts": {

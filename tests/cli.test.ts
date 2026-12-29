@@ -14,12 +14,16 @@ const BIN = join(
 );
 
 function runCli(args: string[], home: string) {
-  return spawnSync(BIN, args, {
+  const options = {
     cwd: ROOT,
     env: { ...process.env, CHRONOS_HOME: home },
-    encoding: "utf8",
-    shell: process.platform === "win32",
-  });
+    encoding: "utf8" as const,
+  };
+  if (process.platform === "win32") {
+    const command = [BIN, ...args].map((part) => `"${part}"`).join(" ");
+    return spawnSync(command, { ...options, shell: true });
+  }
+  return spawnSync(BIN, args, options);
 }
 
 function withHome(fn: (home: string) => void): void {
