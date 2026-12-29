@@ -9,6 +9,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
+    "@chronos-ctx/cli": "workspace:*",
     "@chronos-ctx/core-engine": "workspace:*",
     "@chronos-ctx/shared-types": "workspace:*"
   }
