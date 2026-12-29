@@ -20,7 +20,7 @@ $ node examples/toy-api/seed.mjs --home /tmp/toy-api
     "abortedCheckpoints": 1
   }
 }
-$ CHRONOS_HOME=/tmp/toy-api node packages/cli/dist/index.js boot toy-api
+$ CHRONOS_HOME=/tmp/toy-api pnpm chronos boot toy-api
 ```
 
 ## Shape

@@ -63,7 +63,7 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm build
 
 corepack pnpm test
-node packages/cli/dist/index.js doctor
+corepack pnpm chronos doctor
 ```
 
 <details>
@@ -87,25 +87,41 @@ $env:PATH = "$PWD\.tools\bin;$env:PATH"
 
 ### CLI
 
+`pnpm chronos` runs the built CLI (use `corepack pnpm chronos` if `pnpm` is not on your
+`PATH`). To drop the prefix and type bare `chronos`, link the workspace package once after
+building:
+
 ```bash
-node packages/cli/dist/index.js migrate --check       # exit 1 if anything is pending
-node packages/cli/dist/index.js project create toy-api -n "Toy API"
-node packages/cli/dist/index.js project fork toy-api redis-rate-limit
-node packages/cli/dist/index.js boot toy-api         # bounded index
-node packages/cli/dist/index.js page-in toy-api --path auth/jwt-spec db/schema
-node packages/cli/dist/index.js surface --profile full
-node packages/cli/dist/index.js capsule export toy-api --out capsule.md
-node packages/cli/dist/index.js capsule verify capsule.md   # recompute render_hash
-node packages/cli/dist/index.js stats --dedupe        # checkpoints vs snapshot rows
-node packages/cli/dist/index.js constraints flag toy-api --approach "Do not use jose@4" --reason "Edge rejects the import"
-node packages/cli/dist/index.js constraints promote <id> --by user:local
-node packages/cli/dist/index.js api openapi --out openapi.json   # generated from the zod schemas
-node packages/cli/dist/index.js doctor --supply-chain --json    # same numbers as CI
-node packages/cli/dist/index.js daemon probe .        # local disk vs network/synced drive
-node packages/cli/dist/index.js token issue --label extension --scope read
-node packages/cli/dist/index.js daemon serve --ipc    # loopback HTTP + local IPC socket
-node packages/cli/dist/index.js daemon start           # detached; status --json reports ipc_path
+cd packages/cli
+corepack pnpm link --global   # run `corepack pnpm setup` first if pnpm has no global bin dir
+cd ../..
+chronos project list
 ```
+
+Daily commands:
+
+```bash
+pnpm chronos migrate --check       # exit 1 if anything is pending
+pnpm chronos project create toy-api -n "Toy API"
+pnpm chronos project fork toy-api redis-rate-limit
+pnpm chronos boot toy-api         # bounded index
+pnpm chronos page-in toy-api --path auth/jwt-spec db/schema
+pnpm chronos surface --profile full
+pnpm chronos capsule export toy-api --out capsule.md
+pnpm chronos capsule verify capsule.md   # recompute render_hash
+pnpm chronos stats --dedupe        # checkpoints vs snapshot rows
+pnpm chronos constraints flag toy-api --approach "Do not use jose@4" --reason "Edge rejects the import"
+pnpm chronos constraints promote <id> --by user:local
+pnpm chronos api openapi --out openapi.json   # generated from the zod schemas
+pnpm chronos doctor --supply-chain --json    # same numbers as CI
+pnpm chronos daemon probe .        # local disk vs network/synced drive
+pnpm chronos token issue --label extension --scope read
+pnpm chronos daemon serve --ipc    # loopback HTTP + local IPC socket
+pnpm chronos daemon start           # detached; status --json reports ipc_path
+```
+
+For scripts that parse `--json`, use `pnpm exec chronos ...` (or bare `chronos ...`) so
+pnpm's script banner does not precede the JSON on stdout.
 
 State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe` classifies a path before you move `CHRONOS_HOME`; the daemon refuses network and synced drives with `UNSAFE_FILESYSTEM`, because a WAL database on a sync client is a corruption generator.
 
@@ -189,7 +205,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 ### Test suite
 
-508 tests currently pass, including:
+511 tests currently pass, including:
 
 - 10,000 randomized commit sequences with zero unevidenced verified heads
 - 1,000 randomized fork/commit interleavings and 200-checkpoint dedupe
@@ -203,6 +219,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 - 4 doctor tests: clean home, stale discovery state, port collisions, consistent daemon state
 - 7 toy-api seed tests: 40-node/3-branch shape, aborted timeline, evidence-backed blocking constraint, six edge relations, determinism across fresh homes
 - 104 cross-package integration tests: storage, epistemic gate, tree-bound freshness, pager, capsules, snapshots, checkpoints, and the loopback daemon end to end
+- 3 CLI invocation tests: the workspace `chronos` bin, project create/list round-trip, and short-command documentation
 - 3 documentation drift tests: the generated HTTP reference matches the zod schemas, every tool is present, and no generation timestamp leaks
 
 ## Security posture

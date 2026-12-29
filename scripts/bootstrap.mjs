@@ -82,4 +82,5 @@ run("git", ["config", "core.hooksPath", ".githooks"]);
 
 process.stdout.write("\nbootstrap complete\n");
 process.stdout.write("  next: corepack pnpm test\n");
+process.stdout.write("        corepack pnpm chronos doctor\n");
 process.stdout.write("        node scripts/verify-phase.mjs --phase 1\n");
