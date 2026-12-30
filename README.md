@@ -224,7 +224,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 ### Test suite
 
-544 tests currently pass, including:
+546 tests currently pass, including:
 
 - 10,000 randomized commit sequences with zero unevidenced verified heads
 - 1,000 randomized fork/commit interleavings and 200-checkpoint dedupe
@@ -234,7 +234,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 - 28 negative-constraint cases: branch-inclusive dedupe, evidence-gated severity, attributed promotion
 - 29 dispatcher/route tests over the shared zod contract, all Phase-1 HTTP tools, and the generated OpenAPI document
 - 8 IPC tests: framing, ordering, concurrency, oversized frames, socket cleanup
-- 78 shadow-git tests: git/worktree probe, deterministic environment, idempotent init, alternates eligibility, relink and repair against real git; persistent index checksum/lease recovery, sharded incremental manifests, caps and symlink/submodule handling, and manifest-vs-`git add -A` tree equivalence on sha1 and sha256 repositories
+- 80 shadow-git tests: git/worktree probe, deterministic environment, idempotent init, alternates eligibility, relink and repair against real git; persistent index checksum/lease recovery, sharded incremental manifests, caps and symlink/submodule handling, ignore matching, and manifest-vs-`git add -A` tree equivalence on sha1 and sha256 repositories
 - 4 doctor tests: clean home, stale discovery state, port collisions, consistent daemon state
 - 7 toy-api seed tests: 40-node/3-branch shape, aborted timeline, evidence-backed blocking constraint, six edge relations, determinism across fresh homes
 - 104 cross-package integration tests: storage, epistemic gate, tree-bound freshness, pager, capsules, snapshots, checkpoints, and the loopback daemon end to end

@@ -69,7 +69,12 @@ export function parseIgnoreRule(line: string): IgnoreRule | null {
   let directoryOnly = false;
   if (source.endsWith("/")) {
     directoryOnly = true;
-    source = source.replace(/\/+$/u, "");
+    // Strip trailing slashes with an index scan instead of a quantified regex;
+    // user-controlled ignore files must not be able to trigger polynomial
+    // backtracking on long runs of "/" (CodeQL js/polynomial-redos).
+    let end = source.length;
+    while (end > 0 && source.charCodeAt(end - 1) === 47) end -= 1;
+    source = source.slice(0, end);
   }
   // A leading slash anchors the rule to the ignore file's directory. Without
   // remembering that, `/debug.log` would be misread as an unanchored basename
