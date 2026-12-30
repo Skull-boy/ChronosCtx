@@ -52,6 +52,13 @@ import {
 } from "@chronos-ctx/core-engine";
 import { ChronosError, toToolErrorBody } from "@chronos-ctx/shared-types";
 import { Command } from "commander";
+import {
+  type CheckpointBenchMode,
+  formatCheckpointBenchReport,
+  parseCheckpointBenchMode,
+  parsePositiveInteger,
+  runCheckpointBenchmark,
+} from "./bench-checkpoint.js";
 
 interface PackageManifest {
   version: string;
@@ -595,6 +602,53 @@ program
     process.stdout.write(`  ${verdict}\n`);
     if (!measurement.within_hard) process.exitCode = 1;
   });
+
+const bench = program
+  .command("bench")
+  .description("measure hot-path budgets on local, deterministic fixtures");
+
+bench
+  .command("checkpoint")
+  .description("measure incremental or reconciliation snapshot latency")
+  .option(
+    "--files <count>",
+    "file count to benchmark (repeatable; default 200, 2000, 20000)",
+    (value: string, previous: string[]) => [...previous, value],
+    [],
+  )
+  .option("--mode <mode>", "incremental, reconcile or both", "both")
+  .option("--iters <n>", "iterations per series (default 30; 10 at 20k files)")
+  .option("--mutations <n>", "files edited per iteration", "10")
+  .option("--json", "machine-readable output", false)
+  .action(
+    (options: {
+      files: string[];
+      mode: string;
+      iters?: string;
+      mutations: string;
+      json: boolean;
+    }) => {
+      const requestedFiles = options.files.length === 0 ? ["200", "2000", "20000"] : options.files;
+      const files = requestedFiles.map((value) => parsePositiveInteger(value, "--files"));
+      const mode = parseCheckpointBenchMode(options.mode);
+      const modes: CheckpointBenchMode[] = mode === "both" ? ["incremental", "reconcile"] : [mode];
+      const iterations =
+        options.iters === undefined ? undefined : parsePositiveInteger(options.iters, "--iters");
+      const mutations = parsePositiveInteger(options.mutations, "--mutations");
+      const report = runCheckpointBenchmark({
+        files,
+        modes,
+        mutations,
+        ...(iterations === undefined ? {} : { iterations }),
+      });
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      } else {
+        process.stdout.write(formatCheckpointBenchReport(report));
+      }
+      if (!report.ok) process.exitCode = 1;
+    },
+  );
 
 const capsuleCommand = program
   .command("capsule")

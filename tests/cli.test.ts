@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -75,5 +75,83 @@ describe("short CLI invocation", () => {
     expect(readme).not.toContain("node packages/cli/dist/index.js");
     expect(fixture).not.toContain("node packages/cli/dist/index.js");
     expect(readme).toContain("pnpm chronos project create");
+  });
+
+  it("bench checkpoint reports privacy-safe timings against budgets and baselines", () => {
+    withHome((home) => {
+      const result = runCli(
+        [
+          "bench",
+          "checkpoint",
+          "--files",
+          "12",
+          "--mode",
+          "incremental",
+          "--iters",
+          "2",
+          "--mutations",
+          "2",
+          "--json",
+        ],
+        home,
+      );
+      expect(result.status).toBe(0);
+      const report = JSON.parse(result.stdout) as {
+        platform: string;
+        files: number[];
+        modes: string[];
+        baseline_tolerance: number;
+        ok: boolean;
+        results: Array<{
+          files: number;
+          tracked_files: number;
+          mode: string;
+          iterations: number;
+          mutated_files_per_iteration: number;
+          p50_ms: number;
+          p95_ms: number;
+          budget: { p50_ms: number | null; p95_ms: number | null };
+          budget_ok: boolean;
+          baseline: { source: string } | null;
+          regression_ok: boolean;
+          ok: boolean;
+        }>;
+      };
+      expect(report.platform).toBe(process.platform);
+      expect(report.files).toEqual([12]);
+      expect(report.modes).toEqual(["incremental"]);
+      expect(report.baseline_tolerance).toBe(0.25);
+      expect(report.ok).toBe(true);
+      expect(report.results).toHaveLength(1);
+      const sample = report.results[0];
+      expect(sample?.files).toBe(12);
+      expect(sample?.mode).toBe("incremental");
+      expect(sample?.iterations).toBe(2);
+      expect(sample?.mutated_files_per_iteration).toBe(2);
+      expect(sample?.tracked_files).toBeGreaterThanOrEqual(12);
+      expect(sample?.budget).toEqual({ p50_ms: 15, p95_ms: 60 });
+      expect(sample?.budget_ok).toBe(true);
+      expect(sample?.regression_ok).toBe(true);
+      expect(sample?.ok).toBe(true);
+      expect(typeof sample?.p50_ms).toBe("number");
+      expect(typeof sample?.p95_ms).toBe("number");
+      // Local artifacts must never leak host identity or workspace paths.
+      expect(result.stdout).not.toContain(home);
+      expect(result.stdout).not.toContain(hostname());
+      expect(result.stdout).not.toContain(tmpdir());
+    });
+  }, 30_000);
+
+  it("bench checkpoint rejects an unknown mode with a structured error", () => {
+    withHome((home) => {
+      const result = runCli(
+        ["bench", "checkpoint", "--files", "5", "--mode", "nope", "--json"],
+        home,
+      );
+      expect(result.status).toBe(1);
+      const body = JSON.parse(result.stdout) as { ok: boolean; error: { code: string } };
+      expect(body.ok).toBe(false);
+      expect(body.error.code).toBe("INVALID_REQUEST");
+    });
   });
 });

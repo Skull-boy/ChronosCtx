@@ -310,7 +310,132 @@ const PHASES = {
       command: { bin: "node", args: ["scripts/check-supply-chain.mjs"] },
     },
   ],
+  2: [
+    {
+      id: "2.1",
+      assertion:
+        "User .git untouched: no new refs/commits/reflog/config entries after 100 checkpoints",
+    },
+    {
+      id: "2.2",
+      assertion:
+        "Incremental checkpoint p50/p95 @2k files, warm manifest (budget and <=25% vs Phase 0)",
+      run: () => runCheckpointBenchGate("incremental"),
+    },
+    {
+      id: "2.2b",
+      assertion: "Reconciliation scan p95 @2k files (<=250 ms linux / <=800 ms win32)",
+      run: () => runCheckpointBenchGate("reconcile"),
+    },
+    {
+      id: "2.3",
+      assertion: "Cold checkpoint p95 @20k files (<=1,500 ms linux/macOS; win32 published)",
+    },
+    {
+      id: "2.4",
+      assertion:
+        "Rewind p95 @2k files, changed-path checkout (<=400 ms linux/macOS; win32 published)",
+    },
+    {
+      id: "2.5",
+      assertion: "Crash at 8 injection points: 0 lost versions, 0 visible half-checkpoints",
+    },
+    {
+      id: "2.6",
+      assertion:
+        "Rewind after permission/symlink/read-only/type-conflict failures restores backup, exit 3",
+    },
+    {
+      id: "2.7",
+      assertion: "--dry-run mutates nothing (DB row counts + tree hash)",
+    },
+    {
+      id: "2.8",
+      assertion:
+        "Cross-OS replay checkpoint on Linux, restore on Windows with autocrlf=true: 0 spurious diffs",
+    },
+    {
+      id: "2.9",
+      assertion: "Fork with 300 nodes: <2 s, no blob copies (objects size delta <1 MB)",
+    },
+    {
+      id: "2.10",
+      assertion: "Watch: green run creates checkpoint + evidence; 2 red runs create nothing",
+    },
+    {
+      id: "2.11",
+      assertion: "No-git fallback passes the same restore/crash/dedupe suites",
+    },
+    {
+      id: "2.12",
+      assertion: "Dirty worktree rewind refused with WORKTREE_DIRTY + drifted files (3/3)",
+    },
+    {
+      id: "2.13",
+      assertion:
+        "Concurrent write during rewind rejected with WRITE_REJECTED_BRANCH_QUIESCED, resumes after",
+    },
+    {
+      id: "2.14",
+      assertion: "Snapshot dedupe: 200 checkpoints, 3 states (3 rows, 0 duplicate bytes)",
+    },
+    {
+      id: "2.15",
+      assertion: "Side effects in rolled-back window reported, never claimed undone",
+    },
+  ],
 };
+
+function runCheckpointBenchGate(mode) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "packages/cli/dist/index.js",
+      "bench",
+      "checkpoint",
+      "--files",
+      "2000",
+      "--mode",
+      mode,
+      "--json",
+    ],
+    { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
+    .trim()
+    .split(/\r?\n/u)
+    .slice(-12)
+    .join("\n");
+  if (result.status !== 0) {
+    return { ok: false, detail: `exit ${result.status}`, output };
+  }
+  let report;
+  try {
+    report = JSON.parse(result.stdout ?? "");
+  } catch {
+    return { ok: false, detail: "benchmark output was not JSON", output };
+  }
+  const sample = report.results?.[0];
+  if (sample === undefined) {
+    return { ok: false, detail: "benchmark produced no samples", output };
+  }
+  const budget = [
+    sample.budget?.p50_ms === null ? null : `p50<=${sample.budget.p50_ms}`,
+    sample.budget?.p95_ms === null ? null : `p95<=${sample.budget.p95_ms}`,
+  ]
+    .filter((part) => part !== null)
+    .join(" ");
+  const regression =
+    sample.baseline === null
+      ? "no Phase 0 baseline for this OS"
+      : `vs Phase 0 p50 ${sample.baseline.p50_ms} / p95 ${sample.baseline.p95_ms} (<=25%)`;
+  const ok = report.ok === true && sample.ok === true;
+  return {
+    ok,
+    detail: `p50 ${sample.p50_ms} ms / p95 ${sample.p95_ms} ms; ${budget || "no explicit budget"}; ${regression}`,
+    ...(ok ? {} : { output }),
+  };
+}
 
 function runCommand(bin, args) {
   const executable = process.platform === "win32" && bin === "corepack" ? "corepack.cmd" : bin;

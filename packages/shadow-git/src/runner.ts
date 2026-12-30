@@ -20,6 +20,7 @@ export interface GitCommandResult {
 export interface GitRunOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
+  input?: string | Buffer;
 }
 
 export type GitRunner = (args: string[], options?: GitRunOptions) => GitCommandResult;
@@ -29,8 +30,10 @@ export const defaultGitRunner: GitRunner = (args, options = {}) => {
     encoding: "utf8",
     timeout: 10_000,
     windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.input === undefined ? {} : { input: options.input }),
   });
   return {
     status: result.status,

@@ -7,8 +7,8 @@
 | Project | `chronos-ctx` (ChronosCtx) |
 | Document | `roadmap.md` — **v1.4 (Phase 1 complete; Phase 2 in progress; product value fronts and delivery pulses curated)** |
 | Supersedes | v1.3, 2026-11-16; v1.2, 2026-11-16; v1.1, 2026-11-16; v1.0, 2026-11-15. Every change is itemised in Appendix D (delta register) |
-| Status | **PHASE 1 COMPLETE (18/18 gates); PHASE 2 IN PROGRESS — 2.1 complete, next 2.2 snapshot hot path** |
-| Evidence | `docs/phase0/REPORT.md` (verdict), `docs/phase0/METHOD.md` (method), Phase-1 gate run (`node scripts/verify-phase.mjs --phase 1`); raw artifacts in `bench/results/` |
+| Status | **PHASE 1 COMPLETE (18/18 gates); PHASE 2 IN PROGRESS — 2.1 and 2.2 complete, next 2.3 dual-state checkpoint** |
+| Evidence | `docs/phase0/REPORT.md` (verdict), `docs/phase0/METHOD.md` (method), Phase-1 gate run (`node scripts/verify-phase.mjs --phase 1`), Phase-2.2 gates (`node scripts/verify-phase.mjs --phase 2 --only 2.2` / `2.2b`); raw artifacts in `bench/results/` |
 | Date | 2026-12-29 |
 | Audience | Principal architect, lead infra engineer, OSS contributors, design partners, security reviewers |
 | Scope | Normative architecture, schemas, protocols, security model, supply-chain model, phased plan, product value fronts and delivery pulses. Implementation tracks this document in the pnpm workspace. |
@@ -1501,7 +1501,7 @@ git --git-dir="$GIT_DIR" diff-tree -r --numstat "$PARENT" "$TREE"
 - **The 2-spawn variant is not an optimisation.** `git add -A` + `git commit` measured 112.8 ms p95 versus 109.8 ms for the five-step recipe on Linux: `git commit` does the same work inside one process. Do not adopt it for speed.
 - `git add -A` does not stage ignored files. The object store directory, `.chronos/**`, and `.git/**` are excluded via `<shadow>/info/exclude` **and** returned by the daemon's own ignore matcher, so the shadow index and the correctness check agree.
 - Caps (configurable per project, reported in the checkpoint result and by `chronos doctor`): `maxFileBytes = 5 MiB` (larger files are skipped and listed in `skipped_files`), `maxFiles = 50,000`, `maxTotalBytes = 2 GiB`. Exceeding a cap produces `CHECKPOINT_PARTIAL` with an explicit file list — never a silent omission. Phase 0 verified the >5 MiB path produces a skip plus a listed reason, not an exception, and that the skipped file does not enter the tree.
-- **Manifest encoding is O(tree) today** (~2 MB at 20k files, ~50 ms Linux just to serialise). Phase 1 must delta-encode or shard the manifest before 50k-file projects are claimed; the constant is recorded in the Phase 0 report rather than hidden.
+- **Manifest encoding is sharded (implemented in Phase 2.2).** The root file holds 256 content-addressed shard hashes; an incremental checkpoint rewrites only the changed shard(s) plus the fixed-size root (~17 KB), avoiding the O(tree) write Phase 0 measured (~2 MB at 20k files, ~50 ms Linux) before 50k-file projects are claimed.
 - **The watcher is load-bearing.** Because the hot path trusts it, overflow or a failed watch must force a reconciliation and raise `WATCHER_DRIFT`; a checkpoint may never be written from a stale manifest without one.
 - Symlinks are stored as links where supported. On Windows without symlink privilege the link is **absent from the tree**, not "stored as text": Phase 0 measured the path-set divergence directly, so the checkpoint records `symlink_skipped[]` and a `mode_drift` warning, and `chronos doctor` says the snapshot is not portable for those paths.
 - Case-only path collisions (`Case.ts` / `case.ts`) cannot be represented on a case-insensitive filesystem. The probe detects them and refuses to attach with `UNSUPPORTED { paths[] }` rather than producing two devices that disagree forever.
@@ -2316,7 +2316,7 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 
 ### Phase 2 — Shadow Git & Time-Travel DAG Engine
 
-*Status (v1.4): in progress — 2.1 probe and repository bootstrap complete; next: 2.2 snapshot hot path.*
+*Status (v1.4): in progress — 2.1 probe/repository bootstrap and 2.2 snapshot hot path complete; next: 2.3 dual-state checkpoint.*
 
 *Deliverable: incremental checkpoint p95 ≤ 60 ms at 2k files (§4.4.3 watcher+manifest hot path, gated against the Phase 0 baseline), reconciliation ≤ 250 ms linux / ≤ 800 ms win32, atomic dual-state rewind with automatic dead-end injection, hypothesis forks, and `chronos watch`.*
 
@@ -2327,12 +2327,12 @@ Phase 0 output: `docs/phase0/REPORT.md` (verdict + numbers) and `docs/phase0/MET
 - [x] Refuse network/synced-drive object stores and workspaces with `UNSAFE_FILESYSTEM` and a remediation message.
 
 #### 2.2 Snapshot hot path
-- [ ] `index-file.ts`: persistent `GIT_INDEX_FILE`, safe concurrent access under the branch lease, corruption detection (index checksum) with rebuild.
-- [ ] `snapshot.ts`: incremental manifest (watcher changed-set → content-addressed blobs → snapshot_id), then materialise the git tree from the manifest (`write-tree`), `commit-tree`, `update-ref refs/chronos/<branch>` with the deterministic env/identity/timestamps. Full-scan `add -A` exists only as `--full` (no watcher, reconciliation).
-- [ ] Caps: file size, file count, total bytes, submodule handling, skipped-file reporting (`CHECKPOINT_PARTIAL`).
-- [ ] Perf harness `chronos bench checkpoint --files 200 --files 2000 --files 20000 --mode=incremental|reconcile`; publish p50/p95 per OS; compare against the Phase 0 numbers and fail on > 25% regression.
-- [ ] Target: p50 ≤ 15 ms incremental, p95 ≤ 60 ms at 2k files with a warm manifest (measured, not assumed); reconciliation p95 ≤ 250 ms linux / ≤ 800 ms win32.
-- [ ] Manifest encoding: delta or shard the O(tree) manifest write before 50k files are claimed (Phase 0 measured ~2 MB and ~50 ms per checkpoint at 20k).
+- [x] `index-file.ts`: persistent `GIT_INDEX_FILE`, safe concurrent access under the branch lease, corruption detection (index checksum) with rebuild.
+- [x] `snapshot.ts`: incremental manifest (watcher changed-set → content-addressed blobs → snapshot_id), then materialise the git tree from the manifest (`write-tree`), `commit-tree`, `update-ref refs/chronos/<branch>` with the deterministic env/identity/timestamps. Full-scan `add -A` exists only as `--full` (no watcher, reconciliation).
+- [x] Caps: file size, file count, total bytes, submodule handling, skipped-file reporting (`CHECKPOINT_PARTIAL`).
+- [x] Perf harness `chronos bench checkpoint --files 200 --files 2000 --files 20000 --mode=incremental|reconcile`; publish p50/p95 per OS; compare against the Phase 0 numbers and fail on > 25% regression.
+- [x] Target: p50 ≤ 15 ms incremental, p95 ≤ 60 ms at 2k files with a warm manifest (measured, not assumed); reconciliation p95 ≤ 250 ms linux / ≤ 800 ms win32.
+- [x] Manifest encoding: delta or shard the O(tree) manifest write before 50k files are claimed (Phase 0 measured ~2 MB and ~50 ms per checkpoint at 20k).
 
 #### 2.3 Dual-state checkpoint (C6)
 - [ ] `snapshots` insert with both identities (`snapshot_hash`, `content_root`) and `ON CONFLICT DO NOTHING`, then node versions + checkpoint in **one** transaction; write `snapshot_id`, `git_tree_hash`, `git_commit_hash`, `git_ref`, `snapshot_kind`, `storage`, `alternates`.
@@ -3142,4 +3142,4 @@ Claims that are **not permitted** anywhere: "guaranteed token savings", "cheaper
 
 ---
 
-**End of document.** v1.4 records Phase 0 complete (verdict **GO**, conditional on amendments A1–A8 — all adopted — against kill criteria K1–K9, K1b, and gate 0.12), Phase 1 complete (18/18 gates), and Phase 2 in progress (2.1 complete; next 2.2 snapshot hot path). Phase 0 evidence remains at `docs/phase0/REPORT.md` and `docs/phase0/METHOD.md`; raw artifacts are in `bench/results/`.
+**End of document.** v1.4 records Phase 0 complete (verdict **GO**, conditional on amendments A1–A8 — all adopted — against kill criteria K1–K9, K1b, and gate 0.12), Phase 1 complete (18/18 gates), and Phase 2 in progress (2.1 and 2.2 complete; next 2.3 dual-state checkpoint). Phase 0 evidence remains at `docs/phase0/REPORT.md` and `docs/phase0/METHOD.md`; raw artifacts are in `bench/results/`.
