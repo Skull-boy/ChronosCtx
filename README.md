@@ -18,7 +18,7 @@
 
 ---
 
-> **Status:** Phase 0 complete. Phase 1 gates complete. Phase 2 (MCP surface, shadow git, rewind, forks) in progress. This is a reference implementation under active development, not a production release.
+> **Status:** Phase 0 complete. Phase 1 gates complete. Phase 2 in progress (probe/bootstrap and snapshot hot path complete; rewind, MCP surface, forks next). This is a reference implementation under active development, not a production release.
 
 ## The problem
 
@@ -118,6 +118,7 @@ pnpm chronos daemon probe .        # local disk vs network/synced drive
 pnpm chronos token issue --label extension --scope read
 pnpm chronos daemon serve --ipc    # loopback HTTP + local IPC socket
 pnpm chronos daemon start           # detached; status --json reports ipc_path
+pnpm chronos bench checkpoint --files 2000 --mode incremental --json
 ```
 
 For scripts that parse `--json`, use `pnpm exec chronos ...` (or bare `chronos ...`) so
@@ -143,6 +144,7 @@ State lives in `CHRONOS_HOME` (default `~/.chronos-ctx`). `chronos daemon probe`
 | IPC transport (unix socket / named pipe) + daemon lifecycle | ✅ |
 | Doctor: integrity, pragmas, disk, git, ports, fs, daemon state; supply-chain report | ✅ |
 | Shadow repository probe and bootstrap (dedicated `.git`, deterministic env, relink, repair) | ✅ |
+| Snapshot hot path: persistent index, sharded manifest, materialisation, caps, drift | ✅ |
 | Epistemic invariant under load, coverage gate, release dry-run | ✅ |
 | MCP surface, rewind, forks | Phase 2 |
 
@@ -151,6 +153,8 @@ Phase 1 has **18 of 18 gates** implemented. The gate runner is authoritative, an
 ```bash
 node scripts/verify-phase.mjs --phase 0    # 2/2
 node scripts/verify-phase.mjs --phase 1    # 18/18 today
+node scripts/verify-phase.mjs --phase 2 --only 2.2   # incremental snapshot gate
+node scripts/verify-phase.mjs --phase 2 --only 2.2b  # reconciliation gate
 node scripts/verify-phase.mjs --list
 ```
 
@@ -167,6 +171,21 @@ Phase 0 built one rig per question and ran it on two hosts. These are the number
 | Cold checkpoint, p95 @ 20k files | **1,131 ms** | **34,494 ms** | ≤ 1,500 ms Linux; explicit-command only on Windows |
 | Rewind, changed paths only | **164 ms** | **1,503 ms** | ≤ 400 ms Linux |
 | `git add -A` per checkpoint @ 2k | 110 ms | 1,160 ms | **rejected** — this is why the manifest exists |
+
+Phase 2.2 implementation reference run (`pnpm chronos bench checkpoint`, Linux; the
+harness reports `platform` and compares each OS against its Phase 0 baseline with a
+25% regression gate):
+
+| Operation | p50 | p95 | Budget |
+| --- | ---: | ---: | --- |
+| Incremental snapshot, 200 files | 1.01 ms | 1.28 ms | ≤ 15 / ≤ 60 ms |
+| Incremental snapshot, 2k files | 0.94 ms | 1.13 ms | ≤ 15 / ≤ 60 ms |
+| Incremental snapshot, 20k files | 2.22 ms | 2.91 ms | ≤ 25% vs Phase 0 |
+| Reconciliation scan, 2k files | 44.17 ms | 48.15 ms | ≤ 250 ms Linux |
+
+The incremental path rewrites only the changed 1/256 shard plus the fixed-size
+manifest root, so the 20k case stays flat instead of carrying the Phase 0
+O(tree) manifest write.
 
 ### Context and install
 
@@ -205,7 +224,7 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 ### Test suite
 
-511 tests currently pass, including:
+546 tests currently pass, including:
 
 - 10,000 randomized commit sequences with zero unevidenced verified heads
 - 1,000 randomized fork/commit interleavings and 200-checkpoint dedupe
@@ -215,11 +234,11 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 - 28 negative-constraint cases: branch-inclusive dedupe, evidence-gated severity, attributed promotion
 - 29 dispatcher/route tests over the shared zod contract, all Phase-1 HTTP tools, and the generated OpenAPI document
 - 8 IPC tests: framing, ordering, concurrency, oversized frames, socket cleanup
-- 47 shadow-git tests: git/worktree probe, deterministic environment, idempotent init, alternates eligibility, relink and repair against real git
+- 80 shadow-git tests: git/worktree probe, deterministic environment, idempotent init, alternates eligibility, relink and repair against real git; persistent index checksum/lease recovery, sharded incremental manifests, caps and symlink/submodule handling, ignore matching, and manifest-vs-`git add -A` tree equivalence on sha1 and sha256 repositories
 - 4 doctor tests: clean home, stale discovery state, port collisions, consistent daemon state
 - 7 toy-api seed tests: 40-node/3-branch shape, aborted timeline, evidence-backed blocking constraint, six edge relations, determinism across fresh homes
 - 104 cross-package integration tests: storage, epistemic gate, tree-bound freshness, pager, capsules, snapshots, checkpoints, and the loopback daemon end to end
-- 3 CLI invocation tests: the workspace `chronos` bin, project create/list round-trip, and short-command documentation
+- 5 CLI invocation tests: the workspace `chronos` bin, project create/list round-trip, short-command documentation, privacy-safe checkpoint benchmark output, and structured benchmark argument errors
 - 3 documentation drift tests: the generated HTTP reference matches the zod schemas, every tool is present, and no generation timestamp leaks
 
 ## Security posture
