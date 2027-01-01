@@ -29,15 +29,15 @@
     "bench:determinism": "node bench/determinism.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@changesets/cli": "3.1.0",
+    "@biomejs/biome": "2.6.12",
+    "@changesets/cli": "3.2.0",
     "@chronos-ctx/cli": "workspace:*",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.0",
-    "turbo": "2.11.13",
-    "typescript": "7.0.2",
+    "turbo": "2.11.17",
+    "typescript": "7.1.2",
     "vitest": "5.1.0",
-    "vite": "8.4.0"
+    "vite": "8.4.6"
   },
   "pnpm": {
     "overrides": {
