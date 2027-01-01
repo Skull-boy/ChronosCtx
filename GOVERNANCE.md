@@ -5,7 +5,7 @@ ChronosCtx is an Apache-2.0 open-source project. This document describes who dec
 ## Principles
 
 1. **Evidence over preference.** A design argument is settled by a measurement, a failing test, or a cited ADR — not by seniority or volume.
-2. **Invariants are not negotiable by convenience.** The roadmap's I1–I12 and the accepted ADRs are the contract. Changing one is a deliberate, documented act.
+2. **Invariants are not negotiable by convenience.** The invariants I1–I12 and the accepted ADRs are the contract. Changing one is a deliberate, documented act.
 3. **Honesty in claims.** A number is published with its method and its artifact, or it is not published. A limitation is stated, not omitted. Nothing is called a "standard" before the conformance suite ships.
 4. **Small surface, named owners.** Every area has a maintainer who is accountable for it, even when the set is one person.
 
@@ -30,7 +30,7 @@ A pull request plus one maintainer approval, with CI green. Review covers correc
 
 Required for:
 
-- a change to a locked decision (roadmap §7 D1–D12);
+- a change to a locked decision (any accepted ADR);
 - a new or amended ADR, including a new runtime dependency;
 - a change to the SQL schema beyond a forward migration that preserves semantics;
 - a change to a protocol identifier (`paging-v1`, `capsule-v1`, `mcp-surface-v1`, `db-schema-v1`);
@@ -45,7 +45,7 @@ Process:
 
 ### ADRs
 
-ADRs record *why*. An accepted ADR is binding. It is superseded by a new ADR that names the evidence which changed, never by editing the old one into agreement. The index is `docs/adr/README.md`; the required set is Appendix B of `roadmap.md`.
+ADRs record *why*. An accepted ADR is binding. It is superseded by a new ADR that names the evidence which changed, never by editing the old one into agreement. The index is `docs/adr/README.md`.
 
 ### Disagreement and appeals
 

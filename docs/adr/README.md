@@ -2,7 +2,7 @@
 
 One file per decision. Status is one of **Proposed**, **Accepted**, **Superseded** or **Rejected**. An accepted ADR is binding on the implementation; changing it requires a new ADR that names the evidence which changed.
 
-The canonical decision list is Appendix B of `roadmap.md`. This index tracks which files exist - a decision with no file is not yet written, and the Phase 6 gate requires all 28.
+This index tracks which decision files exist - a decision with no file is not yet written, and the Phase 6 gate requires all 28.
 
 ## Phase 1 set
 
