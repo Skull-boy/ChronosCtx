@@ -6,7 +6,7 @@ Thanks for taking the time. This document is short on ceremony and specific abou
 
 - **Bugs and feature ideas:** open an issue using the templates in `.github/ISSUE_TEMPLATE/`.
 - **Security issues:** do not open an issue. Follow [SECURITY.md](SECURITY.md).
-- **A change to a locked decision** (roadmap §7 D1–D12, or any accepted ADR): open an RFC first. A pull request that contradicts an ADR without one is closed with a link to the ADR, not argued in review.
+- **A change to a locked decision** (any accepted ADR): open an RFC first. A pull request that contradicts an ADR without one is closed with a link to the ADR, not argued in review.
 
 ## Development setup
 
@@ -52,7 +52,6 @@ git config core.hooksPath .githooks
 | `bench/` | The Phase 0 measurement harness, retained as evidence and as the seed of the Phase 6 suite. |
 | `scripts/` | Bootstrap, phase gates, supply-chain policy, release build. |
 | `docs/adr/` | Architecture decisions. Read the index first. |
-| `roadmap.md` | The normative architecture. If code and roadmap disagree, that is a bug in one of them — say which. |
 
 ## The rules that actually get enforced
 

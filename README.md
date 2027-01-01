@@ -12,13 +12,13 @@
 [![CodeQL](https://github.com/Skull-boy/ChronosCtx/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Skull-boy/ChronosCtx/actions/workflows/codeql.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.15-brightgreen.svg)](.nvmrc)
-[![Status](https://img.shields.io/badge/status-phase%202%20%C2%B7%20in%20progress-orange.svg)](roadmap.md)
+![Status](https://img.shields.io/badge/status-phase%202%20%C2%B7%20in%20progress-orange.svg)
 
 </div>
 
 ---
 
-> **Status:** Phase 0 (feasibility) and Phase 1 (core state graph and epistemic ledger) are complete, with 18/18 Phase 1 gates. Phase 2 (shadow git and time-travel DAG) is in progress: the dedicated repository and snapshot hot path (2.1–2.2) are implemented; dual-state checkpointing (2.3) is next, followed by rewind (2.4), forks/merge/worktrees (2.5), a test watcher (2.6), and timeline/GC (2.7). Phases 3–7 are designed in the [roadmap](roadmap.md) and not started. This is an **open protocol + reference implementation** under active development, not a production release.
+> **Status:** Phase 0 (feasibility) and Phase 1 (core state graph and epistemic ledger) are complete, with 18/18 Phase 1 gates. Phase 2 (shadow git and time-travel DAG) is in progress: the dedicated repository and snapshot hot path (2.1–2.2) are implemented; dual-state checkpointing (2.3) is next, followed by rewind (2.4), forks/merge/worktrees (2.5), a test watcher (2.6), and timeline/GC (2.7). Phases 3–7 are designed and not started. This is an **open protocol + reference implementation** under active development, not a production release.
 
 ## The problem
 
@@ -47,7 +47,7 @@ The architecture serves six value fronts. They are doors into the same local sta
 | **Decision branching** | "We want to try two architecture paths without contaminating both." | Logical forks, shared version ledger, merge and worktrees, losing branch archived as a constraint | Logical branches and shared version continuity exist; checkpoint forks, merge, and worktrees are 2.5. Conflicts are explicit, not a magic auto-resolver. |
 | **Local ownership and audit** | "Agent memory is a black box owned by a vendor." | Local libSQL database, shadow object store, provenance, doctor, export/import, optional sync later | Local database, daemon, doctor, and security model exist; export/stats are Phase 3; sync is Phase 4; team roles are Phase 7. No network is required by default. |
 
-The full value-front, positioning, and non-goal rules are in [roadmap §1.9](roadmap.md#19-product-value-fronts-and-positioning).
+These value fronts, positioning choices, and non-goals constrain every phase.
 
 ## How the pieces fit
 
@@ -97,7 +97,7 @@ Still ahead in Phase 2: dual-state checkpointing (2.3), crash-injection coverage
 
 ## Roadmap at a glance
 
-The [roadmap](roadmap.md) is the normative source for architecture, schemas, gates, and locked decisions. v1.4 adds product value fronts and a product pulse for every phase without weakening any gate.
+The architecture, schemas, gates, and locked decisions are summarized by phase below. Product value fronts and a product pulse apply to every phase without weakening any gate.
 
 | Phase | Deliverable | Status |
 | --- | --- | --- |
@@ -329,7 +329,6 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 | Path | Contents |
 | --- | --- |
-| `roadmap.md` | The normative architecture: schema, tool contracts, phases, gates, decisions, and product value fronts. |
 | `packages/shared-types` | IDs, node paths, errors, budgets. Zero runtime dependencies, enforced in CI. |
 | `packages/core-engine` | Storage, migrations, repositories, epistemic gate, freshness, snapshots, checkpoints, daemon. |
 | `packages/shadow-git` | Dedicated shadow repository, probe/init/relink, persistent index, manifest hot path, deterministic git materialisation. |
@@ -347,7 +346,6 @@ Full method, hosts, confounds, and every gate: [`docs/phase0/REPORT.md`](docs/ph
 
 ## Documentation
 
-- [Roadmap](roadmap.md) — the full design, phases, gates, and rejected alternatives.
 - [ADRs](docs/adr/README.md) — why each locked decision was made.
 - [Epistemic status](docs/concepts/epistemics.mdx) — three states, evidence-only promotion, and automatic demotion.
 - [Freshness](docs/concepts/freshness.mdx) — why verification is bound to a tree and computed at read time.

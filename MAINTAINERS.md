@@ -9,7 +9,7 @@ Maintainers are accountable for a named area. The authoritative list of people w
 | Bridges and extension | `packages/bridges`, `extension/` (Phase 3+) | *open — see CODEOWNERS* |
 | Release and supply chain | `.github/`, `scripts/`, `.npmrc`, provenance, SBOM | *open — see CODEOWNERS* |
 | Security | `SECURITY.md`, threat model, disclosure | *open — see CODEOWNERS* |
-| Docs and claims | `roadmap.md`, `docs/`, benchmark claims | *open — see CODEOWNERS* |
+| Docs and claims | `README.md`, `docs/`, benchmark claims | *open — see CODEOWNERS* |
 
 ## What a maintainer agrees to
 
